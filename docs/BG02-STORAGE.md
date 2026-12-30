@@ -1,5 +1,11 @@
 # BG02 storage measurements
 
+> **Update, L4:** MODE is now used for uploads. L4 stores media in 0x1A6000-0x1DA000
+> (208 KiB) and 0x104000-0x18D000 (548 KiB), with 24 slots and at most 548 KiB per file.
+> On one BG02, a 507 KiB upload survived a restart (16-byte samples from each sector),
+> and a small MODE upload survived an OTA update. Uploads overwrite the factory UI
+> resources. The text below records the earlier investigation.
+
 Based on Tony E-Badge v1.11.1 source at `63a5c55`. These are experimental compiler builds only. No device was flashed or repartitioned.
 
 | Build | Raw app.bin bytes | Bytes saved |

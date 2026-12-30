@@ -1,10 +1,10 @@
 /*
- * Tony E-Badge — SuperBand FitPro BLE Receiver, Flash Media Store & JPEG/AVI Renderer
+ * OpenBadge, based on Tony E-Badge — SuperBand FitPro BLE Receiver, Flash Media Store & JPEG/AVI Renderer
  *
  * Flash map on BG02 (LJ733_MB_V1.5, 2 MiB NOR):
  *   0x000000..0x0F9000  PRCT (app code)       — NEVER touched here
  *   0x0F9000..0x104000  VM                    — NEVER touched here
- *   0x104000..0x18D000  MODE                  — NEVER touched here
+ *   0x104000..0x18D000  OpenBadge Media 2     (548 KiB, was MODE: factory UI resources)
  *   0x18D000..0x1A4000  Stock RESFS header    — NEVER touched here
  *   0x1A4000..0x1A6000  Tony Media Dir A/B    (8 KiB, 2 atomic rollback sectors)
  *   0x1A6000..0x1DA000  Tony Media Storage    (208 KiB, 52 sectors)
@@ -24,8 +24,13 @@
 #define TONY_DIR_ADDR_B   0x1A5000UL
 #define TONY_DATA_BASE    0x1A6000UL
 #define TONY_DATA_END     0x1DA000UL
-#define TONY_MAX_ITEMS    6
-#define TONY_DIR_MAGIC    0x544F4E5AUL  /* "TONZ" — A/B atomic dir with seq + CRC32 */
+/* Former MODE partition. The factory UI used it; this firmware does not. */
+#define TONY_EXT_BASE     0x104000UL
+#define TONY_EXT_END      0x18D000UL
+#define TONY_MAX_ITEMS    24
+#define TONY_DIR_MAGIC    0x4F424431UL  /* "OBD1" — A/B atomic dir with seq + CRC32 */
+#define TONY_OLD_MAGIC    0x544F4E5AUL  /* "TONZ" — same layout with 6 item slots */
+#define TONY_OLD_ITEMS    6
 #define TONY_IOCTL_ERASE  200           /* IOCTL_ERASE_SECTOR */
 #define TONY_UART_TX_HDL  0x0042        /* 7E400003 NOTIFY value handle */
 #define TONY_DBG_TX_HDL   0x0048        /* 7E400005 BLE Debug Console handle */
@@ -52,6 +57,7 @@ volatile u32 g_tony_rx_used        = 0;
 volatile u32 g_tony_rx_expected    = 0;
 volatile u32 g_tony_rx_last_ms     = 0;
 volatile u32 g_tony_clock_word     = 0;  /* FitPro packed clock word from 0x12/1 */
+volatile u32 g_tony_clock_ms       = 0;  /* timer_get_ms() when that word arrived */
 volatile u8  g_tony_dbg_cmd        = 0;  /* 1=ota, 2=reboot, 3=clear, 4=stat, 10..21=page */
 volatile u8  g_tony_ble_ready      = 0;  /* BLE stack finished init; UI must re-request adv */
 volatile u8  g_tony_cur_page       = 0;
@@ -73,17 +79,34 @@ typedef struct {
 
 static tony_media_dir_t g_tony_dir;
 
+/* Media lives in two separate areas. One file never spans both. */
+static const struct { u32 base, end; } g_tony_area[2] = {
+    { TONY_DATA_BASE, TONY_DATA_END }, { TONY_EXT_BASE, TONY_EXT_END }
+};
+
+static int tony_in_media(u32 addr, u32 len)
+{
+    for (int i = 0; i < 2; i++) {
+        if (addr >= g_tony_area[i].base && addr < g_tony_area[i].end &&
+            len <= g_tony_area[i].end - addr) { return 1; }
+    }
+    return 0;
+}
+
+static int tony_can_write(u32 addr, u32 len)
+{
+    return tony_in_media(addr, len) ||
+           (addr >= TONY_DIR_ADDR_A && addr < TONY_DATA_BASE && len <= TONY_DATA_BASE - addr);
+}
+
 /* --- Safe flash helpers -------------------------------------------------- */
 static int tony_flash_erase_range(u32 addr, u32 len)
 {
-    if (addr < TONY_DIR_ADDR_A || addr + len > TONY_DATA_END || addr + len < addr) {
+    if (!tony_can_write(addr, len)) {
         return -1;
     }
     u32 a = addr & ~(TONY_SECTOR - 1UL);
     u32 end = (addr + len + TONY_SECTOR - 1UL) & ~(TONY_SECTOR - 1UL);
-    if (end > TONY_DATA_END) {
-        return -1;
-    }
     for (; a < end; a += TONY_SECTOR) {
         wdt_clear();
         if (tzflash_ioctl(TONY_IOCTL_ERASE, a) != 0) {
@@ -95,7 +118,7 @@ static int tony_flash_erase_range(u32 addr, u32 len)
 
 static int tony_flash_write_safe(const void *buf, u32 len, u32 addr)
 {
-    if (addr < TONY_DIR_ADDR_A || addr + len > TONY_DATA_END || addr + len < addr) {
+    if (!tony_can_write(addr, len)) {
         return -1;
     }
     wdt_clear();
@@ -109,10 +132,8 @@ static volatile u8 media_editing, media_readonly, media_ready;
 static u8 media_slot = 1; /* active slot (0=A, 1=B); starts 1 so first commit targets A */
 static tony_media_dir_t media_next, media_check;
 
-static u32 tony_dir_crc(const tony_media_dir_t *d)
+static u32 tony_crc32(const u8 *p, u32 n)
 {
-    const u8 *p = (const u8 *)d;
-    u32 n = (u32)offsetof(tony_media_dir_t, crc);
     u32 c = 0xFFFFFFFFUL;
     for (u32 i = 0; i < n; i++) {
         c ^= p[i];
@@ -123,14 +144,32 @@ static u32 tony_dir_crc(const tony_media_dir_t *d)
     return ~c;
 }
 
+static u32 tony_dir_crc(const tony_media_dir_t *d)
+{
+    return tony_crc32((const u8 *)d, (u32)offsetof(tony_media_dir_t, crc));
+}
+
+/* Accept Tony's 6-slot index in RAM. The next commit writes the new format to
+ * the other slot, so the old index stays intact until then. */
+static void tony_dir_upgrade(tony_media_dir_t *d)
+{
+    u32 n = (u32)offsetof(tony_media_dir_t, items) + TONY_OLD_ITEMS * sizeof(tony_media_item_t);
+    u32 crc;
+    memcpy(&crc, (const u8 *)d + n, sizeof(crc));
+    if (d->magic != TONY_OLD_MAGIC || d->count > TONY_OLD_ITEMS ||
+        tony_crc32((const u8 *)d, n) != crc) { return; }
+    memset((u8 *)d + n, 0, sizeof(*d) - n);
+    d->magic = TONY_DIR_MAGIC;
+    d->crc = tony_dir_crc(d);
+}
+
 static int tony_dir_valid(const tony_media_dir_t *d)
 {
     if (d->magic != TONY_DIR_MAGIC || d->count > TONY_MAX_ITEMS) { return 0; }
     if (tony_dir_crc(d) != d->crc) { return 0; }
     for (u32 i = 0; i < d->count; i++) {
         const tony_media_item_t *it = &d->items[i];
-        if (it->off < TONY_DATA_BASE || it->off >= TONY_DATA_END ||
-            (it->off | it->alloc) % TONY_SECTOR || it->alloc > TONY_DATA_END - it->off ||
+        if (!tony_in_media(it->off, it->alloc) || (it->off | it->alloc) % TONY_SECTOR ||
             it->len < 16 || it->len > it->alloc || (it->kind != 1 && it->kind != 2)) { return 0; }
         for (u32 j = 0; j < i; j++) {
             const tony_media_item_t *other = &d->items[j];
@@ -173,10 +212,12 @@ static void tony_media_init(void)
     /* tzflash_read returns the byte count on success, not zero. */
     int ok_a = 0, ok_b = 0, ff_a = 0, ff_b = 0;
     if (tzflash_read(&media_check, sizeof(media_check), TONY_DIR_ADDR_A) == (int)sizeof(media_check)) {
+        tony_dir_upgrade(&media_check);
         ok_a = tony_dir_valid(&media_check);
         if (!ok_a) { ff_a = tony_dir_is_erased(&media_check); }
     }
     if (tzflash_read(&media_next, sizeof(media_next), TONY_DIR_ADDR_B) == (int)sizeof(media_next)) {
+        tony_dir_upgrade(&media_next);
         ok_b = tony_dir_valid(&media_next);
         if (!ok_b) { ff_b = tony_dir_is_erased(&media_next); }
     }
@@ -207,30 +248,45 @@ static void tony_media_init(void)
     }
 }
 
-/* Preserve gallery order. Pick the smallest fitting hole, or report the
- * largest contiguous upload when need == 0. No live file is moved. */
-static u32 tony_media_gap(u32 need)
+/* Preserve gallery order. Pick the smallest fitting hole in either area, or
+ * report the largest contiguous upload when need == 0. No live file is moved.
+ * total, if given, receives the sum of all free space. */
+static u32 tony_media_scan(u32 need, u32 *total)
 {
+    u32 best = 0, size = 0xFFFFFFFFUL, sum = 0;
+    if (total) { *total = 0; }
     if (!media_ready || media_readonly || g_tony_dir.count >= TONY_MAX_ITEMS) { return 0; }
-    u32 start = TONY_DATA_BASE, best = 0, size = TONY_DATA_END;
-    while (start < TONY_DATA_END) {
-        u32 end = TONY_DATA_END, next = TONY_DATA_END;
-        for (u32 i = 0; i < g_tony_dir.count; i++) {
-            const tony_media_item_t *it = &g_tony_dir.items[i];
-            if (it->off >= start && it->off < end) {
-                end = it->off;
-                next = end + it->alloc;
+    for (int k = 0; k < 2; k++) {
+        u32 start = g_tony_area[k].base, stop = g_tony_area[k].end;
+        while (start < stop) {
+            u32 end = stop, next = stop;
+            for (u32 i = 0; i < g_tony_dir.count; i++) {
+                const tony_media_item_t *it = &g_tony_dir.items[i];
+                if (it->off >= start && it->off < end) {
+                    end = it->off;
+                    next = end + it->alloc;
+                }
             }
+            u32 gap = end - start;
+            sum += gap;
+            if (!need) { if (gap > best) { best = gap; } }
+            else if (gap >= need && gap < size) { best = start; size = gap; }
+            start = next;
         }
-        u32 gap = end - start;
-        if (!need) { if (gap > best) { best = gap; } }
-        else if (gap >= need && gap < size) { best = start; size = gap; }
-        start = next;
     }
+    if (total) { *total = sum; }
     return best;
 }
 
-static u32 tony_media_free_bytes(void) { return tony_media_gap(0); }
+static u32 tony_media_gap(u32 need) { return tony_media_scan(need, NULL); }
+/* Largest single file that fits. The upload protocol reports this one. */
+static u32 tony_media_max_file(void) { return tony_media_scan(0, NULL); }
+static u32 tony_media_free_bytes(void)
+{
+    u32 total;
+    tony_media_scan(0, &total);
+    return total;
+}
 
 static int tony_media_delete(u32 idx, int all)
 {
@@ -276,7 +332,7 @@ static u32 tf_buffered;
 static u8  tf_reply[44];
 static u16 tf_ccc;
 static u32 tf_expected, tf_used, tf_seq, tf_status, tf_kind, tf_pending, tf_retries;
-static u32 tf_write_base, tf_write_alloc, tf_running_sum;
+static u32 tf_write_base, tf_write_alloc, tf_erased, tf_running_sum;
 static u8  tf_hdr4[4];
 
 static u32 tf_be(const u8 *p, int n)
@@ -365,7 +421,7 @@ static int tf_handle_frame(u32 size)
         return 0;
     }
     if (mod == 0x12 || mod == 0x15) {
-        if (mod == 0x12 && cmd == 1 && n == 4) { g_tony_clock_word = tf_be(p, 4); }
+        if (mod == 0x12 && cmd == 1 && n == 4) { g_tony_clock_ms = timer_get_ms(); g_tony_clock_word = tf_be(p, 4); }
         else if (mod == 0x12 && cmd == 11 && n == 1) { g_tony_find_active = (p[0] != 0); }
         else if (mod == 0x12 && n == 1 && (cmd == 10 || cmd == 0xFF || cmd == 21)) { /* ok */ }
         else if (mod == 0x15 && cmd == 6 && n == 1) { /* ok */ }
@@ -382,7 +438,7 @@ static int tf_handle_frame(u32 size)
             return tf_notif(0x20, 3, data, 10);
         }
         if (cmd == 2 || cmd == 4 || cmd == 1) {
-            return tf_resp(cmd, cmd == 4 ? tony_media_free_bytes() : tf_status);
+            return tf_resp(cmd, cmd == 4 ? tony_media_max_file() : tf_status);
         }
         return 0;
     }
@@ -395,13 +451,15 @@ static int tf_handle_frame(u32 size)
         }
         u32 exp = tf_be(p + 9, 4);
         if (exp < 20) { return tf_ack(1); }
-        if (exp - 4 > TONY_DATA_END - TONY_DATA_BASE) { return tf_ack(5); }
+        if (exp - 4 > TONY_EXT_END - TONY_EXT_BASE) { return tf_ack(5); }
         g_tony_rx_active = 1;
         if (media_editing) { return tf_ack(1); }
         u32 need_alloc = (exp - 4 + TONY_SECTOR - 1UL) & ~(TONY_SECTOR - 1UL);
         u32 base = tony_media_gap(need_alloc);
         if (!base) { return tf_ack(5); }
-        if (tony_flash_erase_range(base, need_alloc) != 0) { return tf_ack(1); }
+        /* Sectors are erased as data reaches them. Erasing 548 KiB here would
+         * outlast both the upload stall timer and the sender's reply timeout. */
+        tf_erased      = 0;
         tf_write_base  = base;
         tf_write_alloc = need_alloc;
         tf_expected    = exp;
@@ -445,8 +503,14 @@ static int tf_handle_frame(u32 size)
         u32 skip = (tf_used < 4) ? (4 - tf_used) : 0;
         if (dlen > skip) {
             u32 media_off = (tf_used + skip) - 4;
-            if (media_off > tf_write_alloc || dlen - skip > tf_write_alloc - media_off ||
-                tony_flash_write_safe(dp + skip, dlen - skip, tf_write_base + media_off) < 0) {
+            if (media_off > tf_write_alloc || dlen - skip > tf_write_alloc - media_off) {
+                return tf_ack(1);
+            }
+            while (tf_erased < media_off + dlen - skip) {
+                if (tony_flash_erase_range(tf_write_base + tf_erased, TONY_SECTOR) < 0) { return tf_ack(1); }
+                tf_erased += TONY_SECTOR;
+            }
+            if (tony_flash_write_safe(dp + skip, dlen - skip, tf_write_base + media_off) < 0) {
                 return tf_ack(1);
             }
         }
@@ -790,7 +854,7 @@ u16 tony_dbg_read(u16 offset, u8 *buf, u16 max_len)
 {
     char snap[120];
     int n = snprintf(snap, sizeof(snap),
-        "TONY v1.11.1-L3 BAT=%u%%(%umV) CHG=%u MEDIA=%u/%u FREE=%uK PAGE=%u BLE=%u RX=%u",
+        "OPENBADGE L4 BAT=%u%%(%umV) CHG=%u MEDIA=%u/%u FREE=%uK PAGE=%u BLE=%u RX=%u",
         (unsigned)get_vbat_percent(), (unsigned)get_vbat_value(),
         (unsigned)get_charge_online_flag(),
         (unsigned)g_tony_dir.count, (unsigned)TONY_MAX_ITEMS,
