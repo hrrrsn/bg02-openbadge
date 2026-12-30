@@ -28,3 +28,32 @@ TOOL_DIR=/opt/jieli/pi32v2/bin tools/measure-bg02.sh fw/tools/community-re/jieli
 ```
 
 The script builds four configurations by inserting OPENBADGE_NO_GAMES and/or OPENBADGE_PLAIN_BACKGROUND in the SDK copy of tony_ui.h. It restores that header on exit. Logs and raw binaries are placed in a temporary directory printed on startup. Use a clean rebuild before packaging any firmware. Never send raw app.bin files to the OTA updater. Bundled UFW files are upstream releases and do not include these experimental changes.
+
+## MODE investigation
+
+**No additional sectors verified for writing.** The V35922 region [0x104000, 0x18D000) contains 137 sectors of 4 KiB. Its nominal 548 KiB is a ceiling before metadata, reserved space and compatibility requirements. The 208 KiB gallery is disjoint. A future allocator must handle separate extents and never span the intervening RESFS header or media directory.
+
+### Why MODE looks promising
+
+* In the patched SDK, board_ac707n_demo.c registers res_nor_mode with a path of mnt/sdfile/app/MODE. The inside_norflash.c driver opens this partition entry and checks its dimensions. Registration alone does not mean the filesystem within it is mounted.
+* apps/common/dev_manager/dev_manager.c attempts to add res_nor_mode. The corresponding dev_reg.c entry is gated by TCFG_VIRFAT_FLASH_ENABLE, disabled for BG02. The linked dev_reg contains only nor_ui and a terminator. The add routine requires a matching registry entry before mount. The stock font, sidebar and watch UI paths were absent from the local baseline image.
+* With the original games and wallpapers enabled, a clean build with [the one-switch experiment](../experiments/disable-mode.patch) linked at 989,568 bytes, 160 bytes smaller than the local baseline. Both MODE path strings and the little-endian address/length pair disappeared. The generated PRCT, VM, MODE, EXIF and BTIF settings matched the original. MODE_OPT remained 1. This tests linkage only and does not establish boot, runtime or OTA compatibility.
+* The custom update.c bounds loader staging to [0x1DD000, 0x1FB000). A [prior V35922 to V9 trial](https://github.com/DonutCatDev/jieli-ble-badge-research/blob/81c59e3b6b4efc82c1a7fa5f18ea223cc6f7235a/docs/bg02-hardware.md#windows-ota-trial) reported MODE unchanged on wired readback. That trial did not test arbitrary contents or Tony firmware.
+
+### Separate FlashDB conflict
+
+The board also registers watch_data at [0x1A4000, 0x1B4000). The linked phonebook_partition uses this device at offset zero for 64 KiB. The boot code calls data_small_file_init, which includes a FlashDB initialization path. That interval covers both Tony directory sectors and the first 56 KiB of media. This is a verified address overlap, not proof of corruption. Check initialization, garbage collection and actual write activity before relying on the entire existing gallery. Disabling MODE alone leaves this overlap intact.
+
+### Reproduce and verify
+
+Use a separate working SDK prepared as above. Apply the experiment at the SDK repository root after applying Tony's patch. Clean and build with BOARD=bg02 MENU=1. Compare the resulting app.bin, symbol_tbl.txt and isd_config.ini in SDK/cpu/br35/tools. No update package is needed.
+
+No device dump was available for this analysis. Keep backups private and outside the repository. On two verified raw 2 MiB captures from the same V35922 unit, run
+
+```sh
+python3 tools/inspect_mode.py /private/before.bin /private/after.bin
+```
+
+The tool reports only sector ranges and whether their raw bytes changed. It assumes this exact layout and cannot authenticate a backup. All-FF sectors can still be reserved. A current backup preserves the current Tony installation, not the original factory state.
+
+Before reusing MODE, establish wired recovery and obtain matching full backups. Test a registration-only build without writing MODE. Check boot, display, touch, BLE, settings, gallery, sleep, reboot and a subsequent OTA with wired readback. Review vendor code and runtime flash accesses, including any raw reads outside the device manager. Preserve original MODE contents for recovery. No MODE erase or media writes are implemented here.
