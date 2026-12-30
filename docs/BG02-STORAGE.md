@@ -57,3 +57,9 @@ python3 tools/inspect_mode.py /private/before.bin /private/after.bin
 The tool reports only sector ranges and whether their raw bytes changed. It assumes this exact layout and cannot authenticate a backup. All-FF sectors can still be reserved. A current backup preserves the current Tony installation, not the original factory state.
 
 Before reusing MODE, establish wired recovery and obtain matching full backups. Test a registration-only build without writing MODE. Check boot, display, touch, BLE, settings, gallery, sleep, reboot and a subsequent OTA with wired readback. Review vendor code and runtime flash accesses, including any raw reads outside the device manager. Preserve original MODE contents for recovery. No MODE erase or media writes are implemented here.
+
+### Live BLE inventory on one v1.11.1 badge
+
+The existing Qix service supported read requests without installing a diagnostic build. With qix-ble installed and Bluetooth pairing available, run `python3 tools/mode_ble.py ADDRESS --full` on the host. The tested Fedora host needed a temporary device-specific pairing agent and a fresh bond. The tool itself does not manage bonds. Keep other BLE clients disconnected.
+
+The sample and follow-up agreed. Each of the first 134 sectors in [0x104000, 0x18A000) contained at least one non-FF byte. Every byte in [0x18A000, 0x18D000) read FF (three sectors, 12 KiB). The full check stops on the first non-FF block in each populated sector. It is an occupancy check, not a backup or an estimate of live file sizes. No raw content is retained. Data may be obsolete, and erased sectors may be reserved. No additional gallery capacity is proven safe.
