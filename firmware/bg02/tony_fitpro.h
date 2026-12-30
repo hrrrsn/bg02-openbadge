@@ -53,6 +53,7 @@ volatile u32 g_tony_rx_expected    = 0;
 volatile u32 g_tony_rx_last_ms     = 0;
 volatile u32 g_tony_clock_word     = 0;  /* FitPro packed clock word from 0x12/1 */
 volatile u8  g_tony_dbg_cmd        = 0;  /* 1=ota, 2=reboot, 3=clear, 4=stat, 10..21=page */
+volatile u8  g_tony_ble_ready      = 0;  /* BLE stack finished init; UI must re-request adv */
 volatile u8  g_tony_cur_page       = 0;
 
 typedef struct {
@@ -169,12 +170,13 @@ static int tony_dir_commit(void)
 
 static void tony_media_init(void)
 {
+    /* tzflash_read returns the byte count on success, not zero. */
     int ok_a = 0, ok_b = 0, ff_a = 0, ff_b = 0;
-    if (tzflash_read(&media_check, sizeof(media_check), TONY_DIR_ADDR_A) == 0) {
+    if (tzflash_read(&media_check, sizeof(media_check), TONY_DIR_ADDR_A) == (int)sizeof(media_check)) {
         ok_a = tony_dir_valid(&media_check);
         if (!ok_a) { ff_a = tony_dir_is_erased(&media_check); }
     }
-    if (tzflash_read(&media_next, sizeof(media_next), TONY_DIR_ADDR_B) == 0) {
+    if (tzflash_read(&media_next, sizeof(media_next), TONY_DIR_ADDR_B) == (int)sizeof(media_next)) {
         ok_b = tony_dir_valid(&media_next);
         if (!ok_b) { ff_b = tony_dir_is_erased(&media_next); }
     }
@@ -788,7 +790,7 @@ u16 tony_dbg_read(u16 offset, u8 *buf, u16 max_len)
 {
     char snap[120];
     int n = snprintf(snap, sizeof(snap),
-        "TONY v1.11.1 BAT=%u%%(%umV) CHG=%u MEDIA=%u/%u FREE=%uK PAGE=%u BLE=%u RX=%u",
+        "TONY v1.11.1-L3 BAT=%u%%(%umV) CHG=%u MEDIA=%u/%u FREE=%uK PAGE=%u BLE=%u RX=%u",
         (unsigned)get_vbat_percent(), (unsigned)get_vbat_value(),
         (unsigned)get_charge_online_flag(),
         (unsigned)g_tony_dir.count, (unsigned)TONY_MAX_ITEMS,
