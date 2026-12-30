@@ -996,7 +996,7 @@ index 2b1521c..eb5b0ca 100644
 +            if (slp_ms > 0 && !g_on_update_scr && !g_badge_update_active && !g_tony_rx_active && !g_tony_find_active &&
 +                !g_tony_media_dirty && !g_tony_dbg_cmd &&
 +                g_tpage != TONY_PAGE_SLIDESHOW && g_tpage != TONY_PAGE_FLASHLIGHT &&
-+                g_tpage != TONY_PAGE_LIGHT && (g_tpage != TONY_PAGE_PLAY || TG.over) &&
++                g_tpage != TONY_PAGE_LIGHT && TONY_GAME_IDLE &&
 +                idle_ms >= slp_ms) {
 +                badge_lock_enter();
                  continue;

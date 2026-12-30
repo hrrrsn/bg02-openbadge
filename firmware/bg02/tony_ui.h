@@ -9,7 +9,20 @@
 #include "audio_config.h"
 #include "volume_node.h"
 #include "tony_fitpro.h"
+#ifdef OPENBADGE_NO_GAMES
+#define TONY_MENU_FIRST 1
+#define TONY_GAME_IDLE 1
+#else
+#define TONY_MENU_FIRST 0
+#define TONY_GAME_IDLE (g_tpage != TONY_PAGE_PLAY || TG.over)
+#endif
+
+#ifdef OPENBADGE_PLAIN_BACKGROUND
+/* One generated fallback keeps the empty gallery and its modulo arithmetic valid. */
+#define TONY_BUILTIN_WP_COUNT 1
+#else
 #include "tony_wallpapers.h"
+#endif
 
 extern void cpu_reset(void);
 extern u8   get_vbat_percent(void);
@@ -120,6 +133,7 @@ static void tony_show_gallery(void)
 }
 static void tony_show_settings(void) { tony_show_page_raw(TONY_PAGE_SETTINGS, 0); }
 
+#ifndef OPENBADGE_NO_GAMES
 /* --- Lightweight 12-Game Engine (shared struct < 512 bytes RAM) ---------- */
 static u32 g_trng = 0x12345678UL;
 static u32 tony_rand(void) { g_trng = g_trng * 1664525UL + 1013904223UL; return g_trng >> 16; }
@@ -867,6 +881,7 @@ static void tony_refresh_games_list(void)
     }
     lv_label_set_text(g_tlbl_games_more, g_tgames_page < 3 ? "Next >" : "Page 1");
 }
+#endif
 
 static void tony_ble_refresh(void)
 {
@@ -1052,7 +1067,18 @@ static void tony_draw_current_media(void)
     u8 total = (u8)(TONY_BUILTIN_WP_COUNT + g_tony_dir.count);
     u8 idx = (u8)(g_tgallery_idx % total);
     if (idx < TONY_BUILTIN_WP_COUNT) {
+#ifdef OPENBADGE_PLAIN_BACKGROUND
+        static u16 row[240] __attribute__((aligned(4)));
+        for (int x = 0; x < 240; ++x) { row[x] = 0x1842; }
+        for (int y = 0; y < 240; ++y) {
+            lcd_wait_busy();
+            lcd_set_draw_area(0, 239, y, y);
+            lcd_draw_kistart((u8 *)row, 0, 239, y, y);
+        }
+        lcd_wait_busy();
+#else
         tony_draw_mem_jpeg(g_tony_wp_data[idx], g_tony_wp_len[idx]);
+#endif
     } else {
         const tony_media_item_t *it = &g_tony_dir.items[idx - TONY_BUILTIN_WP_COUNT];
         if (it->kind == 2) {
@@ -1183,6 +1209,9 @@ static void tony_volume_cb(lv_event_t *e)
 
 static void tony_show_page_raw(tony_page_t p, u8 push_hist)
 {
+#ifdef OPENBADGE_NO_GAMES
+    if (p == TONY_PAGE_GAMES || p == TONY_PAGE_PLAY) { p = TONY_PAGE_MENU; }
+#endif
     photo_resume();
     if (g_tpage == TONY_PAGE_FLASHLIGHT && p != TONY_PAGE_FLASHLIGHT) {
         lcd_drv_backlight_ctrl(g_bright_pct[g_bright_idx]);
@@ -1217,11 +1246,13 @@ static void tony_show_page_raw(tony_page_t p, u8 push_hist)
     } else if (p == TONY_PAGE_SHADE) {
         tony_refresh_shade();
         lv_scr_load(g_tscr_shade);
+#ifndef OPENBADGE_NO_GAMES
     } else if (p == TONY_PAGE_GAMES) {
         tony_refresh_games_list();
         lv_scr_load(g_tscr_games);
     } else if (p == TONY_PAGE_PLAY) {
         lv_scr_load(g_tscr_play);
+#endif
     } else if (p == TONY_PAGE_FLASHLIGHT) {
         lv_obj_set_style_bg_color(g_tscr_light, lv_color_white(), 0);
         lcd_drv_backlight_ctrl(100);
@@ -1344,7 +1375,9 @@ static void tony_menu_btn_cb(lv_event_t *e)
     if (e && !tony_page_ready()) { return; }
     int idx = (int)(size_t)lv_event_get_user_data(e);
     switch (idx) {
+#ifndef OPENBADGE_NO_GAMES
     case 0: tony_show_page(TONY_PAGE_GAMES); break;
+#endif
     case 1: tony_show_page(TONY_PAGE_SLIDESHOW); break;
     case 2: tony_show_page(TONY_PAGE_FLASHLIGHT); break;
     case 3: tony_show_page(TONY_PAGE_LIGHT); break;
@@ -1364,6 +1397,7 @@ static void tony_light_tap_cb(lv_event_t *e)
     }
     tony_show_page(TONY_PAGE_MENU);
 }
+#ifndef OPENBADGE_NO_GAMES
 static void tony_game_pick_cb(lv_event_t *e)
 {
     if (e && !tony_page_ready()) { return; }
@@ -1381,6 +1415,7 @@ static void tony_game_exit_cb(lv_event_t *e)
     if (e && !tony_page_ready()) { return; }
     tony_show_page_raw(TONY_PAGE_GAMES, 0);
 }
+#endif
 static void tony_del_ok_cb(lv_event_t *e)
 {
     (void)e;
@@ -1523,10 +1558,12 @@ static void tony_ui_timer_cb(lv_timer_t *t)
         }
     }
 
+#ifndef OPENBADGE_NO_GAMES
     if (g_tpage == TONY_PAGE_PLAY) {
         tony_game_tick();
         return;
     }
+#endif
 
     /* Keep live BLE connection & battery indicators fresh while Shade/Settings is open */
     if (g_tpage == TONY_PAGE_SHADE || g_tpage == TONY_PAGE_SETTINGS) {
@@ -1790,7 +1827,7 @@ static void tony_ui_build(void)
         "GAME", LV_SYMBOL_IMAGE, LV_SYMBOL_CHARGE, LV_SYMBOL_EYE_OPEN,
         LV_SYMBOL_TRASH, LV_SYMBOL_SETTINGS, LV_SYMBOL_DOWNLOAD, LV_SYMBOL_POWER
     };
-    for (int i = 0; i < 8; i++) {
+    for (int i = TONY_MENU_FIRST; i < 8; i++) {
         lv_obj_t *b = lv_btn_create(g_tscr_menu);
         lv_obj_set_size(b, 46, 46);
         lv_obj_align(b, LV_ALIGN_CENTER, rx[i], ry[i]);
@@ -1799,6 +1836,7 @@ static void tony_ui_build(void)
         lv_obj_set_style_shadow_width(b, 0, 0);
         lv_obj_add_flag(b, LV_OBJ_FLAG_GESTURE_BUBBLE);
         lv_obj_add_event_cb(b, tony_menu_btn_cb, LV_EVENT_SHORT_CLICKED, (void *)(size_t)i);
+#ifndef OPENBADGE_NO_GAMES
         if (i == 0) {
             /* Crisp miniature gamepad icon (compact loop saves ~300 B flash) */
             static const int8_t gp_cfg[5][5] = {
@@ -1820,7 +1858,9 @@ static void tony_ui_build(void)
                 lv_obj_set_style_pad_all(p, 0, 0);
                 if (k == 0) { gp = p; }
             }
-        } else {
+        } else
+#endif
+        {
             lv_obj_t *l = lv_label_create(b);
             lv_label_set_text(l, rsym[i]);
             lv_obj_center(l);
@@ -1861,6 +1901,7 @@ static void tony_ui_build(void)
     tony_mk_tile(g_tscr_shade,  46, 154, 84, 34, 0x0B2F26, 0x38AE82, LV_SYMBOL_DOWNLOAD " OTA",   tony_open_update, NULL);
     tony_mk_tile(g_tscr_shade,   0, 196, 92, 26, 0x1E293B, 0x475569, LV_SYMBOL_UP " Close",       tony_shade_cb, NULL);
 
+#ifndef OPENBADGE_NO_GAMES
     /* 4. Games Menu (4 pages x 4 games, swipe right = Back) */
     g_tscr_games = tony_mk_scr(0x0A1024, 1, tony_back_gesture_cb);
     g_tlbl_games_hdr = lv_label_create(g_tscr_games);
@@ -1924,6 +1965,7 @@ static void tony_ui_build(void)
     lv_obj_set_style_text_align(g_tplay_over, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_center(g_tplay_over);
     lv_obj_add_flag(g_tplay_over, LV_OBJ_FLAG_HIDDEN);
+#endif
 
     /* 6. Flashlight / Light screen */
     g_tscr_light = lv_obj_create(NULL);
@@ -1998,17 +2040,21 @@ static void tony_ui_build(void)
     lv_label_set_text(fl, "Finding Badge...\n\nTony E-Badge\nTap or Home");
     lv_obj_center(fl);
 
+#ifndef OPENBADGE_NO_GAMES
     lv_obj_add_event_cb(g_tscr_games, tony_back_gesture_cb, LV_EVENT_GESTURE, NULL);
     lv_obj_add_event_cb(g_tscr_play,  tony_back_gesture_cb, LV_EVENT_GESTURE, NULL);
+#endif
     lv_obj_add_event_cb(g_tscr_light, tony_back_gesture_cb, LV_EVENT_GESTURE, NULL);
     lv_obj_add_event_cb(g_tscr_del,   tony_back_gesture_cb, LV_EVENT_GESTURE, NULL);
     lv_obj_add_event_cb(g_tscr_set,   tony_back_gesture_cb, LV_EVENT_GESTURE, NULL);
     lv_obj_add_event_cb(g_tscr_pwr,   tony_back_gesture_cb, LV_EVENT_GESTURE, NULL);
     lv_obj_add_event_cb(g_tscr_find,  tony_back_gesture_cb, LV_EVENT_GESTURE, NULL);
+#ifndef OPENBADGE_NO_GAMES
     for (int i = 0; i < 4; i++) {
         lv_obj_set_style_shadow_width(g_tbtn_games[i], 0, 0);
         lv_obj_add_flag(g_tbtn_games[i], LV_OBJ_FLAG_GESTURE_BUBBLE);
     }
+#endif
 
     lv_timer_create(tony_ui_timer_cb, 16, NULL);
     tony_show_page(TONY_PAGE_GALLERY);

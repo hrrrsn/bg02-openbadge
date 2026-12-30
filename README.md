@@ -1,5 +1,7 @@
 # Tony E-Badge — Custom Firmware for BG02
 
+[BG02 storage study and reproducible build measurements](docs/BG02-STORAGE.md)
+
 **Turn your RAYLAMON BG02 round E-Badge into a more capable, customizable Bluetooth gadget — while keeping SuperBand app compatibility.**
 
 Tony E-Badge is an independent, MIT-licensed custom firmware project for the BG02 (`LJ733_MB_V1.5`, JieLi AC7076A6). It includes a 240×240 round touch interface with frosted-glass radial menu, Control Center status shade, card-based settings, 16 built-in touch games, A/B atomic crash-safe flash storage, wireless BLE OTA updates, a Python debug console, a portable FitPro protocol core and a standalone UI simulator.
