@@ -9,7 +9,27 @@
          lv_obj_set_style_text_color(brand, lv_color_hex(0x64748B), 0);
          lv_obj_align(brand, LV_ALIGN_CENTER, 0, 66);
      }
-@@ -3058,8 +3058,8 @@
+@@ -3038,7 +3038,8 @@
+             /* Lock / screensaver control + hardware buttons. */
+             if (g_badge_locked) {
+                 /* Suspended (black): any key press, incoming OTA, or Find wakes the screen. */
+-                if (g_badge_adkey_kv != NO_KEY || g_badge_update_active || g_tony_find_active) {
++                if (g_badge_adkey_kv != NO_KEY || g_badge_update_active || g_tony_find_active ||
++                    g_tony_media_dirty || g_tony_dbg_cmd) {
+                     badge_lock_wake();
+                     while (g_badge_adkey_kv != NO_KEY) { os_time_dly(2); }  /* wait for release */
+                 }
+@@ -3049,6 +3050,9 @@
+                     bg02_request_power_off();
+                 }
+ #endif
++#ifdef CONFIG_BADGE_BOARD_BG02
++                ob_settings_save();
++#endif
+                 os_time_dly(3);   /* ~30 ms low-power poll while asleep for fast button wake */
+                 continue;
+             }
+@@ -3058,8 +3062,8 @@
              u32 slp_ms = tony_sleep_timeout_ms();
              if (slp_ms > 0 && !g_on_update_scr && !g_badge_update_active && !g_tony_rx_active && !g_tony_find_active &&
                  !g_tony_media_dirty && !g_tony_dbg_cmd &&
@@ -20,7 +40,26 @@
                  idle_ms >= slp_ms) {
                  badge_lock_enter();
                  continue;
-@@ -3263,6 +3263,16 @@
+@@ -3080,14 +3084,16 @@
+                         }
+                     } else if (ev == 1) {
+                         /* Do not run another render pass after powering down. */
+-                        g_tony_touch_locked = 0;
++                        if (!g_tony_lock_manual) { g_tony_touch_locked = 0; }
+                         tony_lock_card_hide(0);
+                         badge_lock_enter();
+                         continue;
+                     } else if (ev == 4) {
+-                        /* Home button held 1.5s: unlock Auto Lock touch screen */
++                        /* Home (or both buttons) held 1.5s: toggle the touch lock */
+                         if (g_tony_touch_locked) {
+                             tony_touch_unlock();
++                        } else {
++                            tony_touch_lock();
+                         }
+                     } else if (ev == 2) {
+                         /* Second physical button: Home (Gallery) from anywhere (stops Find; shows lock hint if locked) */
+@@ -3263,6 +3269,16 @@
              }
  
  #ifdef CONFIG_BADGE_BOARD_BG02
@@ -37,6 +76,22 @@
              if (g_tony_ble_req) {
                  u8 req = g_tony_ble_req;
                  g_tony_ble_req = 0;
+--- a/SDK/apps/common/ui/lvgl_v8/porting/lv_port_indev.c
++++ b/SDK/apps/common/ui/lvgl_v8/porting/lv_port_indev.c
+@@ -537,6 +537,13 @@
+             pressed = kv;
+             home_long_fired = 0;
+             down_ms = timer_get_ms();
++        } else if (kv == KEY_AD_NUM0 && pressed == KEY_AD_NUM1) {
++            /* Home added while Power is held. Home shorts the shared pin to
++             * ground, so both buttons together read the same as Home alone. */
++            pressed = kv;
++            down_ms = timer_get_ms();
++        } else if (kv == KEY_AD_NUM1 && pressed == KEY_AD_NUM0) {
++            g_badge_home_hold_ms = 0;   /* Home let go first: stop the progress bar */
+         } else if (kv == KEY_AD_NUM0 && pressed == KEY_AD_NUM0 && !home_long_fired) {
+             u32 held = timer_get_ms() - down_ms;
+             if (held >= 1500UL) {
 --- a/SDK/apps/common/third_party_profile/jieli/rcsp/ble_rcsp_server.c
 +++ b/SDK/apps/common/third_party_profile/jieli/rcsp/ble_rcsp_server.c
 @@ -1462,6 +1462,10 @@

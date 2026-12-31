@@ -19,6 +19,7 @@
 #include <string.h>
 #include "src/extra/libs/sjpg/tjpgd.h"
 
+#define OB_VERSION        "L5"
 #define TONY_SECTOR       4096UL
 #define TONY_DIR_ADDR_A   0x1A4000UL
 #define TONY_DIR_ADDR_B   0x1A5000UL
@@ -47,6 +48,8 @@ extern void lcd_set_draw_area(u16 xs, u16 xe, u16 ys, u16 ye);
 extern void lcd_draw_kistart(u8 *buf, u16 xs, u16 xe, u16 ys, u16 ye);
 extern void lcd_wait_busy(void);
 extern u8 g_rcsp_own_ble_addr[6];
+extern int syscfg_read(u16 item_id, void *buf, u16 len);
+extern int syscfg_write(u16 item_id, const void *buf, u16 len);
 
 /* Shared state exported to BLE advertising & LVGL UI */
 volatile u8  g_tony_superband_mode = 1;  /* 1 = SuperBand LJ733_V1_BadgeOK, 0 = RCSP Update */
@@ -61,6 +64,46 @@ volatile u32 g_tony_clock_ms       = 0;  /* timer_get_ms() when that word arrive
 volatile u8  g_tony_dbg_cmd        = 0;  /* 1=ota, 2=reboot, 3=clear, 4=stat, 10..21=page */
 volatile u8  g_tony_ble_ready      = 0;  /* BLE stack finished init; UI must re-request adv */
 volatile u8  g_tony_cur_page       = 0;
+volatile u8  g_tony_dir_changed    = 0;  /* 1 = gallery edited over Bluetooth */
+
+/* --- Settings ------------------------------------------------------------
+ * One byte per setting, shared by the badge UI and Bluetooth. Bluetooth only
+ * changes the byte and raises ob_set_apply; the UI task applies and saves it. */
+enum { OB_BRIGHT, OB_VOL, OB_SLEEP, OB_SLIDE, OB_AUTOLOCK, OB_SET_N };
+#define OB_CFG_ID   48                    /* free id in the SDK's user range (1..49) */
+#define OB_CFG_VER  1
+static const u8  ob_set_max[OB_SET_N] = { 5, 5, 3, 5, 1 };
+static const u16 ob_slide_s[6] = { 3, 5, 10, 30, 60, 300 };
+static volatile u8 ob_set[OB_SET_N] = { 2, 3, 0, 0, 0 };
+static volatile u8 ob_set_apply;
+static u8  ob_set_dirty;
+static u32 ob_set_ms;
+
+static int ob_set_put(u32 key, u32 val)
+{
+    if (key >= OB_SET_N || val > ob_set_max[key]) { return -1; }
+    ob_set[key] = (u8)val;
+    return 0;
+}
+
+/* Returns 1 when saved values were loaded. */
+static int ob_settings_load(void)
+{
+    u8 b[OB_SET_N + 1];
+    if (syscfg_read(OB_CFG_ID, b, sizeof(b)) != (int)sizeof(b) || b[0] != OB_CFG_VER) { return 0; }
+    for (int i = 0; i < OB_SET_N; i++) { ob_set_put(i, b[i + 1]); }
+    return 1;
+}
+
+static void ob_settings_save(void)
+{
+    if (!ob_set_dirty) { return; }
+    u8 b[OB_SET_N + 1];
+    b[0] = OB_CFG_VER;
+    for (int i = 0; i < OB_SET_N; i++) { b[i + 1] = ob_set[i]; }
+    ob_set_dirty = 0;
+    syscfg_write(OB_CFG_ID, b, sizeof(b));
+}
 
 typedef struct {
     u32 off;    /* absolute flash address in [TONY_DATA_BASE, TONY_DATA_END) */
@@ -290,7 +333,7 @@ static u32 tony_media_free_bytes(void)
 
 static int tony_media_delete(u32 idx, int all)
 {
-    if (!media_ready || media_readonly || g_tony_rx_active || g_tony_media_dirty ||
+    if (!media_ready || media_readonly || media_editing || g_tony_rx_active || g_tony_media_dirty ||
         idx >= g_tony_dir.count) { return -1; }
     media_editing = 1;
     if (g_tony_rx_active || g_tony_media_dirty) { media_editing = 0; return -1; }
@@ -304,12 +347,30 @@ static int tony_media_delete(u32 idx, int all)
     return result;
 }
 
+/* perm[i] is the current index of the item that moves to place i. */
+static int tony_media_order(const u8 *perm, u32 n)
+{
+    u32 seen = 0;
+    if (!media_ready || media_readonly || media_editing || g_tony_rx_active || g_tony_media_dirty ||
+        n != g_tony_dir.count) { return -1; }
+    for (u32 i = 0; i < n; i++) {
+        if (perm[i] >= n || (seen & (1UL << perm[i]))) { return -1; }
+        seen |= 1UL << perm[i];
+    }
+    media_editing = 1;
+    media_next = g_tony_dir;
+    for (u32 i = 0; i < n; i++) { media_next.items[i] = g_tony_dir.items[perm[i]]; }
+    int result = tony_dir_commit();
+    media_editing = 0;
+    return result;
+}
+
 /* Explicit format/recovery for A/B directory slots when factory data or flash
  * corruption left both slots invalid. Commits the new empty slot first, then
  * erases the stale slot so power loss at any point leaves a valid index. */
 static int tony_media_reset(void)
 {
-    if (g_tony_rx_active || g_tony_media_dirty) { return -1; }
+    if (media_editing || g_tony_rx_active || g_tony_media_dirty) { return -1; }
     media_editing = 1;
     if (g_tony_rx_active || g_tony_media_dirty) { media_editing = 0; return -1; }
     memset(&media_next, 0, sizeof(media_next));
@@ -329,7 +390,7 @@ static int tony_media_reset(void)
  * split across multiple BLE writes; 5120 B prevents silently dropping chunks. */
 static u8  tf_frame[5120];
 static u32 tf_buffered;
-static u8  tf_reply[44];
+static u8  tf_reply[520];
 static u16 tf_ccc;
 static u32 tf_expected, tf_used, tf_seq, tf_status, tf_kind, tf_pending, tf_retries;
 static u32 tf_write_base, tf_write_alloc, tf_erased, tf_running_sum;
@@ -349,22 +410,27 @@ static u32 tf_sum(const u8 *p, u32 n)
     return v;
 }
 
+static u8 tf_notify_size = 20;
+
 static void tf_send(const u8 *data, u16 len)
 {
+    /* 20 bytes work at any ATT MTU (23..517). A client that knows its MTU can
+     * ask for more, for one reply, when it reads files. */
+    u16 step = tf_notify_size;
+    tf_notify_size = 20;
     if (!tf_ccc || !len) { return; }
-    /* Split at 20 bytes so notifications work reliably at any ATT MTU (23..517) */
-    for (u16 off = 0; off < len; off += 20) {
-        u16 n = (len - off > 20) ? 20 : (len - off);
+    for (u16 off = 0; off < len; off += step) {
+        u16 n = (len - off > step) ? step : (len - off);
         ble_op_att_send_data(TONY_UART_TX_HDL, (u8 *)(data + off), n, ATT_OP_NOTIFY);
     }
 }
 
 static int tf_notif(u8 mod, u8 key, const u8 *data, int cnt)
 {
-    tf_reply[0] = 0xCD; tf_reply[1] = 0; tf_reply[2] = (u8)(5 + cnt);
+    tf_reply[0] = 0xCD; tf_reply[1] = (u8)((5 + cnt) >> 8); tf_reply[2] = (u8)(5 + cnt);
     tf_reply[3] = mod;  tf_reply[4] = 1; tf_reply[5] = key;
-    tf_reply[6] = 0;    tf_reply[7] = (u8)cnt;
-    for (int i = 0; i < cnt; i++) { tf_reply[8 + i] = data[i]; }
+    tf_reply[6] = (u8)(cnt >> 8); tf_reply[7] = (u8)cnt;
+    if (data != tf_reply + 8) { memcpy(tf_reply + 8, data, (u32)cnt); }
     return 8 + cnt;
 }
 
@@ -400,6 +466,98 @@ static int tf_ack(u32 v)
     return tf_resp(1, v);
 }
 
+/* --- OpenBadge commands (module 0x4F) --------------------------------------
+ * Same frame as FitPro. Every reply starts with a status byte. Commands that
+ * name a gallery item carry the index sequence number the client last saw, so
+ * a stale list can never delete or move the wrong item. See docs/PROTOCOL.md. */
+#define OB_MOD       0x4F
+#define OB_READ_MAX  480
+enum { OB_OK, OB_BAD, OB_BUSY, OB_STALE, OB_FAIL };
+enum { OB_INFO = 1, OB_LIST, OB_DELETE, OB_ORDER, OB_READ, OB_GET, OB_SET, OB_UPDATE };
+
+static u8 *ob_put(u8 *q, u32 v, int n)
+{
+    while (n--) { *q++ = (u8)(v >> (n * 8)); }
+    return q;
+}
+
+static int ob_handle(u8 cmd, const u8 *p, u32 n)
+{
+    u8 *out = tf_reply + 8, *q = out + 1;
+    int edits = (cmd == OB_DELETE || cmd == OB_ORDER);
+    out[0] = OB_BAD;
+    if (edits || cmd == OB_READ) {
+        if (n < 4) { goto done; }
+        if (tf_be(p, 4) != g_tony_dir.seq) { out[0] = OB_STALE; goto done; }
+        if (edits && (media_editing || g_tony_rx_active || g_tony_media_dirty)) { out[0] = OB_BUSY; goto done; }
+        p += 4; n -= 4;
+    }
+    if (cmd == OB_INFO && !n) {
+        *q++ = 1; /* command set version */
+        *q++ = get_charge_online_flag() ? 1 : 0;
+        *q++ = get_vbat_percent();
+        *q++ = (media_ready && !media_readonly) ? 1 : 0;
+        *q++ = (u8)g_tony_dir.count;
+        *q++ = TONY_MAX_ITEMS;
+        q = ob_put(q, get_vbat_value(), 2);
+        q = ob_put(q, timer_get_ms() / 1000UL, 4);
+        q = ob_put(q, (TONY_DATA_END - TONY_DATA_BASE) + (TONY_EXT_END - TONY_EXT_BASE), 4);
+        q = ob_put(q, tony_media_free_bytes(), 4);
+        q = ob_put(q, tony_media_max_file(), 4);
+        q = ob_put(q, g_tony_dir.seq, 4);
+        memcpy(q, g_rcsp_own_ble_addr, 6); q += 6;
+        memcpy(q, OB_VERSION, sizeof(OB_VERSION) - 1); q += sizeof(OB_VERSION) - 1;
+        out[0] = OB_OK;
+    } else if (cmd == OB_LIST && !n) {
+        *q++ = (u8)g_tony_dir.count;
+        q = ob_put(q, g_tony_dir.seq, 4);
+        for (u32 i = 0; i < g_tony_dir.count; i++) {
+            const tony_media_item_t *it = &g_tony_dir.items[i];
+            u8 tail[64];
+            u32 t = it->len < sizeof(tail) ? it->len : sizeof(tail);
+            /* The CRC of the last bytes plus the length identifies a file, so
+             * the client can keep pictures it has already seen. */
+            u32 id = tzflash_read(tail, t, it->off + it->len - t) == (int)t ? tony_crc32(tail, t) : 0;
+            q = ob_put(q, it->len, 4);
+            q = ob_put(q, it->alloc / TONY_SECTOR, 2);
+            *q++ = (u8)it->kind;
+            q = ob_put(q, id, 4);
+        }
+        out[0] = OB_OK;
+    } else if (cmd == OB_DELETE && n == 1 && p[0] < g_tony_dir.count) {
+        out[0] = tony_media_delete(p[0], 0) < 0 ? OB_FAIL : OB_OK;
+    } else if (cmd == OB_ORDER && n == g_tony_dir.count && n) {
+        out[0] = tony_media_order(p, n) < 0 ? OB_FAIL : OB_OK;
+    } else if (cmd == OB_READ && n == 8 && p[0] < g_tony_dir.count) {
+        const tony_media_item_t *it = &g_tony_dir.items[p[0]];
+        u32 off = tf_be(p + 1, 4), len = tf_be(p + 5, 2);
+        if (off < it->len && len && len <= OB_READ_MAX) {
+            if (len > it->len - off) { len = it->len - off; }
+            *q++ = p[0];
+            q = ob_put(q, off, 4);
+            out[0] = tzflash_read(q, len, it->off + off) == (int)len ? OB_OK : OB_FAIL;
+            q += len;
+            if (p[7] >= 20 && p[7] <= 240) { tf_notify_size = p[7]; }
+        }
+    } else if ((cmd == OB_GET && !n) || (cmd == OB_SET && n == 2)) {
+        if (cmd == OB_GET || ob_set_put(p[0], p[1]) == 0) {
+            if (cmd == OB_SET) { ob_set_apply = 1; }
+            *q++ = OB_SET_N;
+            for (int i = 0; i < OB_SET_N; i++) { *q++ = ob_set[i]; }
+            out[0] = OB_OK;
+        }
+    } else if (cmd == OB_UPDATE && n == 1 && p[0] == 0x55) {
+        if (g_tony_rx_active || media_editing) { out[0] = OB_BUSY; }
+        else { g_tony_dbg_cmd = 1; out[0] = OB_OK; }
+    }
+    if (edits && out[0] == OB_OK) {
+        g_tony_dir_changed = 1;
+        q = ob_put(q, g_tony_dir.seq, 4);
+    }
+done:
+    return tf_notif(OB_MOD, cmd, out, (int)(out[0] == OB_OK ? q - out : 1));
+}
+
 static int tf_handle_frame(u32 size)
 {
     if (size == 8 && tf_frame[0] == 0xDC) { return 0; }
@@ -412,6 +570,7 @@ static int tf_handle_frame(u32 size)
     u8 mod = tf_frame[3], cmd = tf_frame[5];
     u32 n = size - 8;
 
+    if (mod == OB_MOD) { return ob_handle(cmd, p, n); }
     if (mod == 0x1A && !n) {
         static const u8 feat[6] = {1, 32, 0, 0, 0, 1};
         static const u8 nm[5]   = {4, 'B', 'G', '0', '2'};
@@ -746,7 +905,7 @@ static int tony_draw_jpeg_common(const u8 *mem_ptr, u32 flash_addr, u32 len, u8 
         } scratch;
     } jpeg_workspace_t;
     jpeg_workspace_t *work = lv_mem_alloc(sizeof(*work));
-    if (!work) { return -1; }
+    if (!work) { return -2; } /* out of memory, not a bad file */
     u16 *strip0 = (u16 *)lv_mem_alloc(240 * 16 * 2);
     u16 *strip1 = strip0 ? (u16 *)lv_mem_alloc(240 * 16 * 2) : NULL;
     tony_jpg_src_t src = {
@@ -854,7 +1013,7 @@ u16 tony_dbg_read(u16 offset, u8 *buf, u16 max_len)
 {
     char snap[120];
     int n = snprintf(snap, sizeof(snap),
-        "OPENBADGE L4 BAT=%u%%(%umV) CHG=%u MEDIA=%u/%u FREE=%uK PAGE=%u BLE=%u RX=%u",
+        "OPENBADGE " OB_VERSION " BAT=%u%%(%umV) CHG=%u MEDIA=%u/%u FREE=%uK PAGE=%u BLE=%u RX=%u",
         (unsigned)get_vbat_percent(), (unsigned)get_vbat_value(),
         (unsigned)get_charge_online_flag(),
         (unsigned)g_tony_dir.count, (unsigned)TONY_MAX_ITEMS,

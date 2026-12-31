@@ -44,3 +44,22 @@ CD | u16BE(totalLen - 3) | module | 0x01 | cmd | u16BE(payloadLen) | payload
 ### Chunk Retransmission
 
 If a `0x1F/1` chunk fails checksum or sequence verification over `Write Without Response`, discarding the corrupted chunk and re-sending `status = 1000 + lastGoodSeq` causes SuperBand to retransmit that chunk cleanly without aborting the transfer.
+
+## OpenBadge Commands (module `0x4F`)
+
+Same frame as above. Replies use the same module and command, are split into notifications, and start with a status byte: `0` ok, `1` refused, `2` busy, `3` stale sequence, `4` flash error. Numbers are big-endian. `seq` is the gallery index sequence number. Edits and reads must carry the current one, so an old list cannot change the wrong item.
+
+| Cmd | Request | Reply after the status byte |
+|---:|---|---|
+| `1` info | none | API version, charging, battery %, storage ok, count, max, mV `u16`, uptime s `u32`, capacity `u32`, free `u32`, largest file `u32`, `seq u32`, address (6), version text |
+| `2` list | none | count, `seq u32`, then per item: length `u32`, 4 KiB sectors `u16`, kind (1 AVI, 2 JPEG), CRC32 of the last 64 bytes |
+| `3` delete | `seq u32`, index | new `seq u32` |
+| `4` order | `seq u32`, one current index per place | new `seq u32` |
+| `5` read | `seq u32`, index, offset `u32`, length `u16` (max 480), notification size (20 to 240) | index, offset `u32`, data |
+| `6` get settings | none | count, then brightness, volume, screen off, slideshow, auto-lock |
+| `7` set | setting number, value | as `6` |
+| `8` update mode | `0x55` | none; the badge disconnects and shows the Update screen |
+
+## Touch lock
+
+Home shorts the shared button pin to ground, so Home and both buttons together read as the same voltage. Holding either for 1.5 s toggles the lock.
