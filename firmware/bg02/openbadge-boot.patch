@@ -322,7 +322,7 @@
              bg02_power_tick();
  #endif
              while (g_charge_active) {   /* the charge screen owns the display until USB goes away */
-@@ -3037,10 +3126,34 @@
+@@ -3037,18 +3126,45 @@
              }
              /* Lock / screensaver control + hardware buttons. */
              if (g_badge_locked) {
@@ -360,7 +360,9 @@
                  }
  #ifdef CONFIG_BADGE_BOARD_BG02
                  else if (!get_charge_online_flag() && !bt_rcsp_ble_conn_num() &&
-@@ -3049,6 +3162,9 @@
+-                         (u32)(timer_get_ms() - g_badge_sleep_enter_ms) >= (20UL * 60UL * 1000UL)) {
++                         (s32)(timer_get_ms() - g_badge_sleep_enter_ms) >= (s32)(20UL * 60UL * 1000UL)) {
+                     /* Auto soft power-off after 20 min asleep (unplugged, no BLE connection) */
                      bg02_request_power_off();
                  }
  #endif
@@ -650,3 +652,176 @@
  #define TCFG_CONFIG_DEBUG_RECORD_ENABLE 0 // 异常存flash
  #define TCFG_EXCEPTION_CODE_AT_RAM 1 // 异常代码放RAM
  #endif // TCFG_DEBUG_UART_ENABLE
+--- a/SDK/apps/common/perf_counter/perf_counter.c
++++ b/SDK/apps/common/perf_counter/perf_counter.c
+@@ -260,45 +260,75 @@
+     }
+ }
+ 
++/* BG02: the OS tick is always 10 ms, but its length in timer counts follows the CPU
++ * clock. The stock code divided a total of counts by a factor fixed at boot, so every
++ * clock change moved the time (by seconds, also backwards) and could leave a running
++ * delay waiting until the watchdog fired. These count ticks, and use the counts only
++ * as a fraction of the tick they belong to. */
++/* clock-safe time begin */
++#define PERFC_TICK_US 10000u
++
++static uint32_t perfc_time(uint32_t per_tick)
++{
++    uint32_t j, c, p;
++    do {
++        j = g_overflow_cnt;
++        c = PERF_COUNTER_TIMER_CNT;
++        p = PERF_COUNTER_TIMER_PRD;
++    } while (j != g_overflow_cnt);
++    if (!p) { return j * per_tick; }
++    if (c >= p) { c = p - 1; }
++    return j * per_tick + (uint32_t)((uint64_t)c * per_tick / p);
++}
++
++/* The counter can wrap just before the tick interrupt runs: never step back for that. */
++static uint32_t perfc_ms(void)
++{
++    static volatile uint32_t last;
++    uint32_t t = perfc_time(PERFC_TICK_US / 1000u), l = last;
++    int32_t d = (int32_t)(t - l);
++    if (d < 0 && d >= -20) { return l; }
++    last = t;
++    return t;
++}
++
++/* Adds up counts, so it needs no interrupt and cannot hang when the clock changes. */
++static void perfc_delay(uint32_t us)
++{
++    uint32_t p = PERF_COUNTER_TIMER_PRD, old = PERF_COUNTER_TIMER_CNT;
++    if (!p) { delay_us_use_nop(us); return; }
++    uint64_t want = (uint64_t)us << 20, sum = 0;
++    uint32_t k = (uint32_t)(((uint64_t)PERFC_TICK_US << 20) / p);
++    while (sum < want) {
++        uint32_t c = PERF_COUNTER_TIMER_CNT, q = PERF_COUNTER_TIMER_PRD;
++        if (q != p && q) {
++            p = q;
++            k = (uint32_t)(((uint64_t)PERFC_TICK_US << 20) / p);
++            old = c;
++            continue;
++        }
++        sum += (uint64_t)(c >= old ? c - old : c + p - old) * k;
++        old = c;
++    }
++}
++/* clock-safe time end */
++
+ void delay_us(uint32_t nUs)
+ {
+     if (cpu_irq_disabled()) {
+         delay_us_use_nop(nUs);
+         return;
+     }
+-
+-    int64_t lUs = (int64_t)nUs * (int64_t)s_nUSUnit;
+-
+-    if (lUs <= PERF_CNT_DELAY_US_COMPENSATION) {
+-        ASSERT(s_nUSUnit);//perf_counter 还未初始化就调用
+-        return ;
+-    }
+-
+-    lUs -= PERF_CNT_DELAY_US_COMPENSATION;
+-
+-    lUs += get_system_ticks();
+-    while (get_system_ticks() < lUs);
++    perfc_delay(nUs);
+ }
+ 
+-
+ void delay_ms(uint32_t nMs)
+ {
+     if (cpu_irq_disabled()) {
+         delay_us_use_nop(nMs * 1000);
+         return;
+     }
+-
+-    int64_t lUs = (int64_t)nMs * (int64_t)s_nMSUnit;
+-
+-    if (lUs <= PERF_CNT_DELAY_US_COMPENSATION) {
+-        ASSERT(s_nMSUnit);//perf_counter 还未初始化就调用
+-        return ;
+-    }
+-
+-    lUs -= PERF_CNT_DELAY_US_COMPENSATION;
+-
+-    lUs += get_system_ticks();
+-    while (get_system_ticks() < lUs);
++    perfc_delay(nMs * 1000);
+ }
+ 
+ __attribute__((noinline))
+@@ -336,12 +366,12 @@
+ 
+ uint32_t get_system_ms(void)
+ {
+-    return (check_systick()) / s_nMSUnit;
++    return perfc_ms();
+ }
+ 
+ uint32_t timer_get_ms(void)
+ {
+-    return (check_systick()) / s_nMSUnit;
++    return perfc_ms();
+ }
+ 
+ uint32_t timer_get_sec(void)
+@@ -351,7 +381,7 @@
+ 
+ int64_t get_system_us(void)
+ {
+-    return (check_systick()) / s_nUSUnit;
++    return perfc_time(PERFC_TICK_US);
+ }
+ 
+ int64_t perfc_convert_ticks_to_ms(int64_t lTick)
+--- a/SDK/apps/watch/battery/battery_level.c
++++ b/SDK/apps/watch/battery/battery_level.c
+@@ -683,31 +683,20 @@
+             cur_battery_percent++;
+         }
+     } else {
+-        /* Discharge. The stock SDK only ever DECREMENTS here, which makes the gauge a
+-         * one-way downward ratchet: once cur_battery_percent is seeded low it can never
+-         * climb back on battery power, however healthy the cell is. It gets seeded low
+-         * in two real ways -- a stale SOC restored from VM by bat_info_need_recheck()
+-         * (it returns the stored percent and discards the measurement when the two are
+-         * within RECHECK_SOC), or a first sample taken while the backlight is at full
+-         * and the cell sags. Measured on the DG01 2026-09-17: stuck at 7% (~3542 mV by
+-         * the curve) with the OEM reporting a healthy level for the same cell.
+-         *
+-         * The charging branch above already needed a snap-up for exactly this reason;
+-         * this mirrors it. The gap must hold for SNAP_UP_CHECKS consecutive checks so a
+-         * load transient (backlight + radio) can't snap the gauge upward, and the -1
+-         * smoothing is untouched for normal discharge. */
+-        if (tmp_percent > cur_battery_percent + 20) {
+-            if (++snap_up_cnt >= SNAP_UP_CHECKS) {
+-                printf("[BAT-DBG] percent snap-up %d->%d (discharge, V=%dmV)\n",
+-                       cur_battery_percent, tmp_percent, cur_battery_voltage);
+-                cur_battery_percent = tmp_percent;
+-                snap_up_cnt = 0;
+-            }
++        /* Discharge. The stock SDK only ever decrements here, so every short dip (backlight,
++         * radio, flash writes) is counted as lost charge and the gauge races downwards.
++         * Follow an average over about a minute instead, in both directions; going up
++         * needs a clear gap, so the number does not flicker. */
++        static s32 avg16;               /* 16 x the averaged percentage; 0 = start here */
++        if (charge_online_flag || !avg16) { avg16 = tmp_percent * 16; }
++        else { avg16 += (tmp_percent * 16 - avg16) / 6; }
++        int avg = (avg16 + 8) / 16;
++        if (avg > cur_battery_percent + 20) {
++            if (++snap_up_cnt >= SNAP_UP_CHECKS) { cur_battery_percent = avg; snap_up_cnt = 0; }
+         } else {
+             snap_up_cnt = 0;
+-            if (tmp_percent < cur_battery_percent) {
+-                cur_battery_percent--;
+-            }
++            if (avg < cur_battery_percent) { cur_battery_percent--; }
++            else if (avg > cur_battery_percent + 3) { cur_battery_percent++; }
+         }
+     }
+     bat_info_storage_task_sync();
