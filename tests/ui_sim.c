@@ -101,21 +101,25 @@ int main(int argc, char **argv)
     drag(200, 120, 40, 120); CHECK(g_tgallery_idx == 3 && !tony_gallery_owns_panel()); shot("03-bad-file");
     drag(200, 120, 40, 120); CHECK(g_tgallery_idx == 0 && tony_gallery_owns_panel());
 
-    tap(120, 120); CHECK(g_tpage == TONY_PAGE_MENU); shot("04-menu");
-    tap(120, 40); CHECK(g_tpage == TONY_PAGE_SETTINGS); run(300); shot("05-settings"); heap("settings");
-    tap(120, 65); CHECK(g_bright_idx == 3 && ob_set[OB_BRIGHT] == 3); run(300);
-    tap(120, 65); tap(120, 65); tap(120, 65); CHECK(g_bright_idx == 0 && backlight == 10); tap(120, 65); tap(120, 65); CHECK(g_bright_idx == 2);
+    /* The panel opens by tap or swipe and closes by swipe, Close or a tap beside the buttons. */
+    tap(120, 120); CHECK(g_tpage == TONY_PAGE_SHADE); shot("04-panel"); tap(120, 208); CHECK(g_tpage == TONY_PAGE_GALLERY && tony_gallery_owns_panel());
+    drag(120, 40, 120, 200); CHECK(g_tpage == TONY_PAGE_SHADE); tap(120, 45); CHECK(g_tpage == TONY_PAGE_GALLERY);
+    drag(120, 40, 120, 200); drag(120, 220, 120, 60); CHECK(g_tpage == TONY_PAGE_GALLERY);
+    g_tony_clock_word = 9 << 12 | 41 << 6; g_tony_clock_ms = now; tap(120, 120); shot("05-panel-clock");
+    tap(71, 122); CHECK(g_bright_idx == 3 && g_tpage == TONY_PAGE_SHADE); tap(71, 122); tap(71, 122); tap(71, 122); CHECK(g_bright_idx == 0 && backlight == 10); tap(71, 122); tap(71, 122); CHECK(g_bright_idx == 2);
     run(2500); CHECK(ncfg == OB_SET_N + 1 && cfg[1] == 2);
-    drag(120, 200, 120, 60); shot("06-settings-mid"); drag(120, 200, 120, 40); drag(120, 200, 120, 40); shot("07-settings-about"); CHECK(g_tpage == TONY_PAGE_SETTINGS);
-    drag(120, 200, 120, 20); drag(120, 200, 120, 20); shot("08-settings-end");
-    drag(60, 120, 200, 120); CHECK(g_tpage == TONY_PAGE_MENU && !g_tscr_set); run(100); CHECK(heap("menu") <= h0 + 600);
-    for (int i = 0; i < 40; i++) { tony_show_page(TONY_PAGE_SETTINGS); run(50); tony_show_gallery(); run(50); } CHECK(heap("40 opens") <= h0 + 600);
+    tap(71, 166); CHECK(g_tpage == TONY_PAGE_SETTINGS); run(300); shot("06-settings"); heap("settings");
+    tap(120, 65); CHECK(ob_set[OB_BRIGHT] == 3); for (int i = 0; i < 5; i++) tap(120, 65); CHECK(ob_set[OB_BRIGHT] == 2);
+    drag(120, 200, 120, 40); drag(120, 200, 120, 20); drag(120, 200, 120, 20); shot("07-settings-end"); CHECK(g_tpage == TONY_PAGE_SETTINGS);
+    tony_show_page(TONY_PAGE_ABOUT); run(400); CHECK(g_tpage == TONY_PAGE_ABOUT); shot("08-about"); heap("about");
+    drag(60, 120, 200, 120); CHECK(g_tpage == TONY_PAGE_SETTINGS && g_tscr_set); drag(60, 120, 200, 120); CHECK(g_tpage == TONY_PAGE_SHADE && !g_tscr_set); run(100); CHECK(heap("panel") <= h0 + 600);
+    for (int i = 0; i < 40; i++) { tony_show_page(TONY_PAGE_SETTINGS); run(50); tony_show_page(TONY_PAGE_ABOUT); run(50); tony_show_gallery(); run(50); } CHECK(heap("40 opens") <= h0 + 600);
 
-    drag(120, 40, 120, 200); CHECK(g_tpage == TONY_PAGE_SHADE); shot("09-panel");
-    tap(74, 171); CHECK(g_tpage == TONY_PAGE_SETTINGS); tony_show_gallery();
-    drag(120, 40, 120, 200); tap(166, 171); CHECK(g_tony_touch_locked && g_tpage == TONY_PAGE_GALLERY); shot("10-locked");
+    /* The lock notice leaves the picture visible: compare a row above it. */
+    static u16 row[240]; tony_media_select(0); tony_show_gallery(); run(300); memcpy(row, panel + 60 * 240, 480);
+    tap(120, 120); tap(169, 122); CHECK(g_tony_touch_locked && g_tpage == TONY_PAGE_GALLERY); run(100); shot("10-locked"); CHECK(!memcmp(row, panel + 60 * 240, 480));
     run(3000); CHECK(tony_gallery_owns_panel()); tap(120, 120); CHECK(g_tpage == TONY_PAGE_GALLERY); hold(120, 120, 1000); CHECK(g_tpage == TONY_PAGE_GALLERY);
-    run(3000); g_badge_home_hold_ms = 900; run(50); shot("11-unlocking"); g_badge_home_hold_ms = 0; tony_touch_unlock(); run(1500); CHECK(tony_gallery_owns_panel() && !g_tony_touch_locked);
+    run(3000); g_badge_home_hold_ms = 900; run(50); shot("11-unlocking"); CHECK(!memcmp(row, panel + 60 * 240, 480)); g_badge_home_hold_ms = 0; tony_touch_unlock(); run(1500); CHECK(tony_gallery_owns_panel() && !g_tony_touch_locked);
     g_badge_home_hold_ms = 200; run(50); CHECK(tony_gallery_owns_panel()); g_badge_home_hold_ms = 900; run(50); CHECK(!tony_gallery_owns_panel()); shot("12-locking");
     g_badge_home_hold_ms = 0; run(50); CHECK(tony_gallery_owns_panel());
 
@@ -124,12 +128,9 @@ int main(int argc, char **argv)
     run(15100); CHECK(g_tgallery_idx == at && tony_gallery_owns_panel());
     /* It carries on through a lock and after the menu, and waits in the menu. */
     tony_touch_lock(); at = g_tgallery_idx; run(5600); CHECK(g_tony_touch_locked && g_tgallery_idx != at && tony_gallery_owns_panel()); tony_touch_unlock(); run(1000);
-    tap(120, 120); CHECK(g_tpage == TONY_PAGE_MENU); at = g_tgallery_idx; run(7000); CHECK(g_tgallery_idx == at); tony_show_gallery(); run(5600); CHECK(g_tgallery_idx != at);
+    tap(120, 120); CHECK(g_tpage == TONY_PAGE_SHADE); at = g_tgallery_idx; run(7000); CHECK(g_tgallery_idx == at); tony_show_gallery(); run(5600); CHECK(g_tgallery_idx != at);
     p[0] = OB_SLIDE; p[1] = 0; CHECK(!cmd(OB_SET, p, 2)); at = g_tgallery_idx; run(9000); CHECK(g_tgallery_idx == at && cfg[1 + OB_SLIDE] == 0); tony_media_select(0); tony_show_gallery();
-    /* Every menu icon. */
-    tap(120, 120); tap(200, 120); CHECK(g_tony_touch_locked); tony_touch_unlock(); run(1000);
-    tap(120, 120); tap(120, 200); CHECK(g_tpage == TONY_PAGE_POWER); shot("16-power"); tap(120, 187); CHECK(g_tpage == TONY_PAGE_MENU);
-    tap(40, 120); CHECK(g_tpage == TONY_PAGE_DELETE); tap(120, 170); CHECK(g_tpage == TONY_PAGE_MENU); tap(120, 120); CHECK(g_tpage == TONY_PAGE_GALLERY);
+    tap(120, 120); tap(169, 166); CHECK(g_tpage == TONY_PAGE_POWER); shot("16-power"); tap(120, 187); CHECK(g_tpage == TONY_PAGE_SHADE); tony_show_gallery(); run(300);
     /* Full-screen messages. */
     g_tony_find_active = 1; run(300); CHECK(g_tpage == TONY_PAGE_FIND && beeps); shot("17-find"); tap(120, 120); CHECK(g_tpage == TONY_PAGE_GALLERY && !g_tony_find_active);
     lv_obj_t *upd = lv_obj_create(NULL); tony_update_notice(upd, 0); lv_scr_load(upd); g_on_update_scr = 1; run(300); shot("18-update-ready");
@@ -141,13 +142,19 @@ int main(int argc, char **argv)
     tony_dbg_snap_tick(); u16 sn = tony_dbg_read(0, NULL, 0); char st[200] = {0}; CHECK(sn > 80 && sn < 175 && tony_dbg_read(0, st, sizeof st) == sn && !tony_dbg_read(sn, st, 9)); puts(st);
 
     /* Hold to delete, then a Bluetooth edit while the question is open. */
-    hold(120, 120, 1000); CHECK(g_tpage == TONY_PAGE_DELETE); shot("13-delete"); tap(120, 170); CHECK(g_tony_dir.count == 4);
+    hold(120, 120, 1000); CHECK(g_tpage == TONY_PAGE_DELETE); shot("13-delete"); CHECK(!memcmp(row, panel + 60 * 240, 480));
+    tap(161, 186); CHECK(g_tony_dir.count == 4 && g_tpage == TONY_PAGE_GALLERY && tony_gallery_owns_panel());
+    hold(120, 120, 1000); tap(120, 60); CHECK(g_tony_dir.count == 4 && g_tpage == TONY_PAGE_GALLERY);
+    /* Same question over a video and over a file that cannot be shown. */
+    for (int i = 2; i < 4; i++) { tony_media_select(i); tony_show_gallery(); run(400); hold(120, 60, 1000); CHECK(g_tpage == TONY_PAGE_DELETE); shot(i == 2 ? "21-delete-video" : "22-delete-bad"); tap(161, 186); CHECK(g_tpage == TONY_PAGE_GALLERY && g_tony_dir.count == 4); }
+    tony_show_page(TONY_PAGE_SHADE); run(200); tony_show_page(TONY_PAGE_DELETE); run(200); CHECK(lv_scr_act() == g_tscr_gal && g_tpage == TONY_PAGE_DELETE);
     tony_show_gallery(); tony_media_select(1); tony_draw_current_media(); u32 off = g_tony_dir.items[1].off;
     seq(p); p[4] = 0; CHECK(!cmd(OB_DELETE, p, 5)); run(100); CHECK(g_tgallery_idx == 0 && g_tony_dir.items[0].off == off);
     seq(p); p[4] = 2; p[5] = 1; p[6] = 0; CHECK(!cmd(OB_ORDER, p, 7)); run(100); CHECK(g_tgallery_idx == 2 && g_tony_dir.items[2].off == off);
     hold(120, 120, 1000); CHECK(g_tpage == TONY_PAGE_DELETE); seq(p); p[4] = 2; CHECK(!cmd(OB_DELETE, p, 5)); run(100); CHECK(g_tpage == TONY_PAGE_GALLERY && g_tony_dir.count == 2);
-    hold(120, 120, 1000); CHECK(g_tpage == TONY_PAGE_DELETE); tap(120, 125); CHECK(g_tony_dir.count == 1);
-    seq(p); p[4] = 0; CHECK(!cmd(OB_DELETE, p, 5)); run(200); CHECK(!g_tony_dir.count); shot("14-empty");
+    hold(120, 120, 1000); CHECK(g_tpage == TONY_PAGE_DELETE); tap(79, 186); CHECK(g_tony_dir.count == 1);
+    seq(p); p[4] = 0; CHECK(!cmd(OB_DELETE, p, 5)); run(200); CHECK(!g_tony_dir.count); shot("14-empty"); hold(120, 120, 1000); CHECK(g_tpage != TONY_PAGE_DELETE); tony_show_gallery();
+    media_readonly = 1; tony_show_gallery(); run(200); shot("15-storage"); hold(120, 120, 1000); CHECK(g_tpage == TONY_PAGE_DELETE); shot("23-erase"); tap(79, 186); CHECK(!media_readonly && g_tpage == TONY_PAGE_GALLERY);
     run(100); p[0] = 0x55; CHECK(!cmd(OB_UPDATE, p, 1)); run(100); CHECK(update_open == 1);
     heap("end"); puts("badge UI: all checks passed");
 }

@@ -127,7 +127,24 @@
      lv_label_set_text(g_update_lbl, "UPDATE MODE v2\nwaiting for connection\nbutton 1 = back");
  #endif
      lv_scr_load(g_update_scr);
-@@ -2630,7 +2657,11 @@
+@@ -2534,6 +2561,7 @@
+     };
+     printf("menu: build\n");
+ 
++#ifndef CONFIG_BADGE_BOARD_BG02   /* unused there, and LVGL memory is short */
+     /* Detail screen: built once here, reused for each item. */
+     g_detail_scr = lv_obj_create(NULL);
+     lv_obj_clear_flag(g_detail_scr, LV_OBJ_FLAG_SCROLLABLE);
+@@ -2622,6 +2650,8 @@
+ #endif
+     }
+ 
++#endif
++
+     /* Update screen: HW-back only (like the trackpad). Red while waiting, green + locked
+      * while updating. BLE is on only while this screen is open. */
+     g_update_scr = lv_obj_create(NULL);
+@@ -2630,7 +2660,11 @@
      g_update_lbl = lv_label_create(g_update_scr);
      lv_obj_set_style_text_color(g_update_lbl, lv_color_white(), 0);
      lv_obj_set_style_text_align(g_update_lbl, LV_TEXT_ALIGN_CENTER, 0);
@@ -139,7 +156,40 @@
      lv_obj_center(g_update_lbl);
      g_update_keytgt = lv_btn_create(g_update_scr);
      lv_obj_set_size(g_update_keytgt, 1, 1);
-@@ -3016,6 +3047,7 @@
+@@ -2638,6 +2672,7 @@
+     lv_obj_set_style_opa(g_update_keytgt, LV_OPA_TRANSP, 0);
+     lv_obj_add_event_cb(g_update_keytgt, update_back_cb, LV_EVENT_SHORT_CLICKED, NULL);
+ 
++#ifndef CONFIG_BADGE_BOARD_BG02   /* unused there, and LVGL memory is short */
+     /* Scanner screen: scrollable device list and a back button. */
+     g_scanner_scr = lv_obj_create(NULL);
+     lv_obj_clear_flag(g_scanner_scr, LV_OBJ_FLAG_SCROLLABLE);
+@@ -2721,6 +2756,8 @@
+     lv_obj_set_style_opa(g_scanner_detail_keytgt, LV_OPA_TRANSP, 0);
+     lv_obj_add_event_cb(g_scanner_detail_keytgt, scanner_detail_back_cb, LV_EVENT_SHORT_CLICKED, NULL);
+ 
++#endif
++
+     /* Lock / screensaver screen: a full-screen wallpaper. The image is the BLE-pushed slot one
+      * (0x300000) if present, else the firmware-embedded default (see lock_img_resolve). Any swipe
+      * here opens the menu. */
+@@ -2777,6 +2814,7 @@
+      * scroll gesture (which would swallow the click). */
+     lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
+     lv_obj_set_style_bg_color(scr, lv_color_black(), 0);
++#ifndef CONFIG_BADGE_BOARD_BG02   /* unused there, and LVGL memory is short */
+     lv_obj_t *title = lv_label_create(scr);
+     lv_obj_set_style_text_color(title, lv_color_white(), 0);
+     lv_label_set_text(title, "BADGE TOOL");
+@@ -2800,6 +2838,7 @@
+         lv_obj_center(lbl);
+     }
+ 
++#endif
+     /* No on-screen "Lock" button: the hardware back button (Button 1) locks from the menu
+      * (handled in the main loop). */
+ 
+@@ -3016,6 +3055,7 @@
                  g_charge_last_online = chg_now;
              }
  #ifdef CONFIG_BADGE_BOARD_BG02
@@ -147,7 +197,7 @@
              bg02_power_tick();
  #endif
              while (g_charge_active) {   /* the charge screen owns the display until USB goes away */
-@@ -3038,9 +3070,21 @@
+@@ -3038,9 +3078,21 @@
              /* Lock / screensaver control + hardware buttons. */
              if (g_badge_locked) {
                  /* Suspended (black): any key press, incoming OTA, or Find wakes the screen. */
@@ -171,7 +221,7 @@
                  }
  #ifdef CONFIG_BADGE_BOARD_BG02
                  else if (!get_charge_online_flag() && !bt_rcsp_ble_conn_num() &&
-@@ -3049,6 +3093,9 @@
+@@ -3049,6 +3101,9 @@
                      bg02_request_power_off();
                  }
  #endif
@@ -181,7 +231,7 @@
                  os_time_dly(3);   /* ~30 ms low-power poll while asleep for fast button wake */
                  continue;
              }
-@@ -3058,8 +3105,8 @@
+@@ -3058,8 +3113,8 @@
              u32 slp_ms = tony_sleep_timeout_ms();
              if (slp_ms > 0 && !g_on_update_scr && !g_badge_update_active && !g_tony_rx_active && !g_tony_find_active &&
                  !g_tony_media_dirty && !g_tony_dbg_cmd &&
@@ -192,7 +242,7 @@
                  idle_ms >= slp_ms) {
                  badge_lock_enter();
                  continue;
-@@ -3072,22 +3119,34 @@
+@@ -3072,22 +3127,34 @@
              {
                  extern volatile u8 g_badge_btn_ev;
                  u8 ev = g_badge_btn_ev;
@@ -229,7 +279,7 @@
                          }
                      } else if (ev == 2) {
                          /* Second physical button: Home (Gallery) from anywhere (stops Find; shows lock hint if locked) */
-@@ -3101,7 +3160,6 @@
+@@ -3101,7 +3168,6 @@
                          }
                      } else if (ev == 3) {
                          /* Power button long press (~1.2s): Power menu (Restart / Power Off) */
@@ -237,7 +287,7 @@
                          if (g_tpage == TONY_PAGE_POWER) {
                              bg02_request_power_off();
                          } else {
-@@ -3168,12 +3226,20 @@
+@@ -3168,12 +3234,20 @@
                      upd_shown = g_badge_update_active;
                      if (g_badge_update_active) {
                          if (lv_scr_act() != g_update_scr) { lv_scr_load(g_update_scr); }
@@ -258,7 +308,7 @@
                          kp_set_one(g_update_keytgt);
                      }
                  }
-@@ -3263,6 +3329,16 @@
+@@ -3263,6 +3337,16 @@
              }
  
  #ifdef CONFIG_BADGE_BOARD_BG02
@@ -275,6 +325,15 @@
              if (g_tony_ble_req) {
                  u8 req = g_tony_ble_req;
                  g_tony_ble_req = 0;
+@@ -3275,7 +3359,7 @@
+                     os_time_dly(5);
+                     ble_on();
+                 }
+-                tony_ble_refresh();
++                tony_set_refresh();
+             }
+             tony_photo_power_tick();
+ #endif
 --- a/SDK/apps/common/ui/lvgl_v8/porting/lv_port_indev.c
 +++ b/SDK/apps/common/ui/lvgl_v8/porting/lv_port_indev.c
 @@ -537,6 +537,13 @@
