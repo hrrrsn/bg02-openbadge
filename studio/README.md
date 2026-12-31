@@ -22,7 +22,7 @@ python3 -m http.server -d studio
 Studio shows a banner when the badge has an older version than the one beside the page. To offer an update, put the `.ufw` file and a `firmware.json` beside the page:
 
 ```json
-{"version": "v1.0.22", "file": "openbadge-v1.0.22.ufw", "sha256": "...", "notes": "shuffle, and room for 32 pictures"}
+{"version": "v1.0.23", "file": "openbadge-v1.0.23.ufw", "sha256": "...", "notes": "shuffle, and room for 32 pictures"}
 ```
 
 The commands it uses are in [PROTOCOL.md](../docs/PROTOCOL.md). The numbers in the update login are JieLi's, as published in [qix-ble](https://github.com/DonutCatDev/jieli-ble-badge-research/tree/main/tools/qix-ble).

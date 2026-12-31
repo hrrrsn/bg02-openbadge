@@ -14,7 +14,7 @@ static void ob_media_select(u8 idx)
  * a visit to the menu or a restart, until it is turned off. */
 static int ob_slideshow_running(void)
 {
-    return !ob_bt_running() && ob_set[OB_SLIDE] && g_tpage == OB_PAGE_GALLERY && g_ob_dir.count > 1;
+    return !ob_bt_hourly() && ob_set[OB_SLIDE] && g_tpage == OB_PAGE_GALLERY && g_ob_dir.count > 1;
 }
 
 /* The item the slideshow shows next. Shuffled, every item comes up once before

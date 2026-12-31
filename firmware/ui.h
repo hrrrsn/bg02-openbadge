@@ -8,6 +8,7 @@ extern int  lcd_drv_backlight_ctrl(u8 percent);
 
 /* In battery_test.h and console.h, which come later */
 static int ob_bt_running(void);
+static int ob_bt_hourly(void);
 static void ob_dbg_log(const char *fmt, ...);
 
 /* Forward hooks from lvgl_main.c */
@@ -73,7 +74,7 @@ extern volatile u16 g_badge_home_hold_ms, g_badge_power_hold_ms;
 static u32 ob_sleep_timeout_ms(void)
 {
     static const u32 ms[4] = { 0UL, 20000UL, 60000UL, 300000UL };
-    if (ob_bt_running()) { return 0; }
+    if (ob_bt_hourly()) { return 0; }
     return ms[g_ob_sleep_idx & 3];
 }
 static lv_obj_t *g_tlbl_del_info;

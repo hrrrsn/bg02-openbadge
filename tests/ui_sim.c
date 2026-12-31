@@ -187,7 +187,7 @@ int main(int argc, char **argv)
     g_on_update_scr = 0; ob_show_gallery(); run(100); CHECK(ob_gallery_owns_panel()); lv_obj_del(upd); lv_obj_del(warn);
     /* Battery test: waits for a charge and an unplug, then turns by the hour. */
 #define SECS(k) for (int q = 0; q < (k); q++) { run(1000); ob_batt_test_tick(); }
-    { ob_set[OB_SLIDE] = 1; ob_set[OB_SLEEP] = 1; ob_setting_apply(); SECS(2); CHECK(!ob_bt.state); ob_dbg_rx((u8 *)"batt arm", 8); SECS(30); CHECK(ob_bt.state == BT_ARMED);
+    { ob_set[OB_SLIDE] = 1; ob_set[OB_SLEEP] = 1; ob_setting_apply(); SECS(2); CHECK(!ob_bt.state); ob_dbg_rx((u8 *)"batt arm hourly", 15); SECS(30); CHECK(ob_bt.state == BT_ARMED);
       charging = 1; SECS(30); charging = 0; SECS(3); CHECK(ob_bt_running() && g_ob_dir.items[g_tgallery_idx].kind == 2 && !ob_slideshow_running() && !ob_sleep_timeout_ms());
       SECS(3500); CHECK(ob_bt.n == 11 && !g_badge_locked && g_ob_dir.items[g_tgallery_idx].kind == 2); SECS(200); CHECK(ob_bt.n == 12 && g_ob_dir.items[g_tgallery_idx].kind == 1);
       ob_show_page(OB_PAGE_SHADE); lv_disp_trig_activity(NULL); SECS(10); CHECK(g_tpage == OB_PAGE_SHADE && !strcmp(lv_label_get_text(g_tlbl_shade_clk), "Battery test")); shot("33-battery-test"); SECS(30); CHECK(g_tpage == OB_PAGE_GALLERY);
@@ -196,6 +196,12 @@ int main(int argc, char **argv)
       ob_dbg_rx((u8 *)"batt 1", 6); run(300); ob_dbg_snap_tick(); { char t[200] = {0}; ob_dbg_read(0, t, sizeof t); puts(t); CHECK(!strncmp(t, "BATT 3 36 32 4F934F93", 21)); }
       ob_dbg_rx((u8 *)"batt 0", 6); run(300); ob_dbg_snap_tick(); CHECK(ob_dbg_read(0, NULL, 0) < 175); ob_dbg_rx((u8 *)"batt off", 8);
       charging = 1; SECS(3); charging = 0; SECS(3); CHECK(ob_bt.state == BT_DONE && ob_bt.n == 36 && ob_slideshow_running() && ob_sleep_timeout_ms() == 20000);
+      /* The normal test leaves the slideshow, screen off and the picture alone, and logs both states. */
+      ob_dbg_rx((u8 *)"batt arm", 8); SECS(3); charging = 1; SECS(3); charging = 0; SECS(3); CHECK(ob_bt_running() && !ob_bt.n && ob_slideshow_running() && ob_sleep_timeout_ms() == 20000);
+      { int moved = 0; ob_set[OB_SLEEP] = 0; ob_setting_apply(); for (int i = 0; i < 100; i++) { u8 was = g_tgallery_idx; SECS(3); moved += was != g_tgallery_idx; } CHECK(moved > 30 && !strcmp(g_ob_pill, "78%")); shot("34-battery-test-picture"); }
+      SECS(300); CHECK(ob_bt.n == 2 && ob_bt.rec[0] == (4 << 13 | 3987) && ob_bt.rec[1] == ob_bt.rec[0] && !g_badge_locked);
+      badge_lock_enter(); SECS(330); CHECK(g_badge_locked && ob_bt.n == 3 && ob_bt.rec[2] == (2 << 13 | 3987)); badge_lock_wake(); SECS(2);
+      charging = 1; SECS(3); charging = 0; SECS(3); CHECK(ob_bt.state == BT_DONE && ob_bt.n == 3 && !g_ob_pill[0]); ob_set[OB_SLEEP] = 1; ob_setting_apply();
       ob_set[OB_SLIDE] = ob_set[OB_SLEEP] = 0; ob_setting_apply(); ob_media_select(0); ob_show_gallery(); run(300); }
     /* Status text. */
     ob_dbg_snap_tick(); u16 sn = ob_dbg_read(0, NULL, 0); char st[200] = {0}; CHECK(sn > 80 && sn < 175 && ob_dbg_read(0, st, sizeof st) == sn && !ob_dbg_read(sn, st, 9)); puts(st);

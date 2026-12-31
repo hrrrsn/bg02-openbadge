@@ -117,6 +117,8 @@ void ob_dbg_rx(const u8 *data, u16 len)
         g_ob_dbg_cmd = 2;
     } else if (!strcmp(cmd, "batt arm")) {
         ob_bt_req = 1;
+    } else if (!strcmp(cmd, "batt arm hourly")) {
+        ob_bt_req = 3;
     } else if (!strcmp(cmd, "batt stop")) {
         ob_bt_req = 2;
     } else if (!strcmp(cmd, "batt off")) {

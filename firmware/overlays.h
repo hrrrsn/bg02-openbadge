@@ -93,7 +93,7 @@ static void ob_charge_pill(void)
     if (get_charge_online_flag()) {
         if (full) { snprintf(t, sizeof(t), LV_SYMBOL_CHARGE " Full"); }
         else { snprintf(t, sizeof(t), LV_SYMBOL_CHARGE " %u%%", pct > 100 ? 100U : (unsigned)pct); }
-    }
+    } else if (ob_bt_running()) { snprintf(t, sizeof(t), "%u%%", (unsigned)pct); }   /* for a camera to follow */
     if (!strcmp(t, g_ob_pill)) { return; }
     strcpy(g_ob_pill, t);
     g_ob_pill_col = full ? 0x38BDF8 : 0x4ADE80;

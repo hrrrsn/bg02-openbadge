@@ -17,7 +17,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#define OB_VERSION        "v1.0.22"
+#define OB_VERSION        "v1.0.23"
 #define OB_SECTOR       4096UL
 #define OB_DIR_ADDR_A   0x1A4000UL
 #define OB_DIR_ADDR_B   0x1A5000UL

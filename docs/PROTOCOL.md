@@ -73,9 +73,11 @@ A read returns one line of text, refreshed every 250 ms: version, battery, charg
 
 ### Battery test (v1.0.20)
 
-`batt arm` clears the log and arms the test. It starts when the badge is next charged and unplugged: an hour each of a still, a clip and display sleep, repeated until the battery is flat, the badge is plugged in, or 20 hours have passed. Slideshow, screen off and the 20-minute power off are suspended meanwhile. Every 5 minutes the average voltage of the last minute goes to flash. The quick panel shows "Battery test" while it runs. `batt stop` ends it.
+`batt arm` clears the log and arms the test. It starts when the badge is next charged and unplugged, and ends when the battery is flat, the badge is plugged in, or 20 hours have passed. Every 5 minutes the average voltage of the last minute goes to flash. The badge works as usual, so set the brightness, slideshow and screen off you want to measure first. The quick panel shows "Battery test" while it runs, and the charge stays on the picture. `batt stop` ends it.
 
-`batt 0` to `batt 7` make reads of `7E400005` return a page of the log instead of the status line: `BATT state count first`, then up to 32 records of four hex digits. Bits 13 to 15 are the phase (0 still, 1 clip, 2 sleep, 3 restarted), the rest is millivolts. `batt off` brings the status line back.
+`batt arm hourly` instead repeats an hour each of a still, a clip and display sleep. Slideshow, screen off and the 20-minute power off are suspended meanwhile. Up to v1.0.22 this was the only test, started by `batt arm`.
+
+`batt 0` to `batt 7` make reads of `7E400005` return a page of the log instead of the status line: `BATT state count first`, then up to 32 records of four hex digits. Bits 13 to 15 are the phase (0 still, 1 clip, 2 sleep, 3 restarted, 4 normal use with the screen on), the rest is millivolts. `batt off` brings the status line back.
 
 ## Touch lock
 
