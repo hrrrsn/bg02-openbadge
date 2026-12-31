@@ -428,7 +428,8 @@
 +                         * is on the Power page; holding Power counts down to power off. */
 +                        if (g_tony_touch_locked) {
                              tony_lock_show_hint();
-                         } else {
+-                        } else {
++                        } else if (g_tpage != TONY_PAGE_GALLERY) {   /* already there: leave the clip playing */
                              tony_show_page(TONY_PAGE_GALLERY);
                          }
 -                    } else if (ev == 3) {

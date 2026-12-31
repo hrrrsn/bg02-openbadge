@@ -19,7 +19,7 @@
 #include <string.h>
 #include "src/extra/libs/sjpg/tjpgd.h"
 
-#define OB_VERSION        "L17"
+#define OB_VERSION        "L18"
 #define TONY_SECTOR       4096UL
 #define TONY_DIR_ADDR_A   0x1A4000UL
 #define TONY_DIR_ADDR_B   0x1A5000UL
