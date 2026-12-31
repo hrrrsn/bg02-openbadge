@@ -17,6 +17,25 @@ static int ob_slideshow_running(void)
     return !ob_bt_running() && ob_set[OB_SLIDE] && g_tpage == OB_PAGE_GALLERY && g_ob_dir.count > 1;
 }
 
+/* The item the slideshow shows next. Shuffled, every item comes up once before
+ * any repeats; the round starts again when the gallery changes. */
+static u8 ob_slide_next(void)
+{
+    static u32 seen, seq, rnd;
+    _Static_assert(OB_MAX_ITEMS <= 32, "one bit per item");
+    u32 n = g_ob_dir.count, all = n < 32 ? (1UL << n) - 1 : 0xFFFFFFFFUL;
+    if (!ob_set[OB_SHUFFLE]) { return (u8)((g_tgallery_idx + 1) % n); }
+    if (seq != g_ob_dir.seq) { seq = g_ob_dir.seq; seen = 0; }
+    seen |= 1UL << g_tgallery_idx;
+    if ((seen & all) == all) { seen = 1UL << g_tgallery_idx; }
+    rnd = (rnd ^ timer_get_ms()) * 1664525UL + 1013904223UL;
+    u32 left = 0;
+    for (u32 i = 0; i < n; i++) { left += !(seen >> i & 1); }
+    u32 k = (rnd >> 16) % left;
+    for (u32 i = 0; i < n; i++) { if (!(seen >> i & 1) && !k--) { return (u8)i; } }
+    return 0;
+}
+
 static void ob_photo_pressed(lv_event_t *e)
 {
     (void)e;

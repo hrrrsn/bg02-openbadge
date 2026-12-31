@@ -50,11 +50,11 @@ static int up(u32 len,int seed,int stop){
  if(r==2){ob_media_item_t*it=&g_ob_dir.items[g_ob_dir.count-1];CHECK(it->len==len&&!memcmp(fl+it->off,buf+4,len));g_ob_media_dirty=0;g_ob_rx_active=0;}
  return r;}
 /* Send one OpenBadge command; returns the status byte, payload in sent+8. */
-static int ob(u8 c,const void*p,int n){u8 f[64]={0xCD,0,(u8)(n+5),0x4F,1,c,0,(u8)n};memcpy(f+8,p,n);nsent=maxpkt=0;tf_ccc=1;ob_fitpro_rx(f,n+8);
+static int ob(u8 c,const void*p,int n){u8 f[80]={0xCD,0,(u8)(n+5),0x4F,1,c,0,(u8)n};memcpy(f+8,p,n);nsent=maxpkt=0;tf_ccc=1;ob_fitpro_rx(f,n+8);
  CHECK(nsent>=9&&sent[0]==0xCD&&tf_be(sent+1,2)==nsent-3&&sent[3]==0x4F&&sent[5]==c&&tf_be(sent+6,2)==nsent-8);return sent[8];}
 static void openbadge(void){
  u8 p[40];ob_media_reset();for(int i=0;i<5;i++)CHECK(up(5000+i*4096,50+i,0)==2);
- CHECK(ob(1,p,0)==0&&sent[11]==get_vbat_percent()&&sent[13]==5&&sent[14]==24&&tf_be(sent+21,4)==756*1024);
+ CHECK(ob(1,p,0)==0&&sent[11]==get_vbat_percent()&&sent[13]==5&&sent[14]==32&&tf_be(sent+21,4)==756*1024);
  CHECK(tf_be(sent+25,4)==ob_media_free_bytes()&&!memcmp(sent+43,"v",1)&&maxpkt==20);
  CHECK(ob(2,p,0)==0&&sent[9]==5);u32 seq=tf_be(sent+10,4);CHECK(seq==g_ob_dir.seq);
  u32 id[5];for(int i=0;i<5;i++){u8*e=sent+14+i*11;ob_media_item_t*it=&g_ob_dir.items[i];CHECK(tf_be(e,4)==it->len&&tf_be(e+4,2)*4096==it->alloc&&e[6]==2);id[i]=tf_be(e+7,4);for(int j=0;j<i;j++)CHECK(id[i]!=id[j]);}
@@ -77,9 +77,15 @@ static void openbadge(void){
  CHECK(!ob_settings_load());CHECK(ob(6,p,0)==0&&sent[9]==OB_SET_N);
  p[0]=OB_SLIDE;p[1]=4;CHECK(ob(7,p,2)==0&&sent[10+OB_SLIDE]==4&&ob_set_apply);p[1]=7;CHECK(ob(7,p,2)==1&&ob_set[OB_SLIDE]==4);p[0]=OB_SET_N;p[1]=0;CHECK(ob(7,p,2)==1);
  ob_set_dirty=1;ob_settings_save();ob_set[OB_SLIDE]=0;CHECK(ob_settings_load()&&ob_set[OB_SLIDE]==4);
- cfg[1+OB_SLIDE]=99;ob_set[OB_SLIDE]=1;CHECK(ob_settings_load()&&ob_set[OB_SLIDE]==1);cfg[0]=1;ncfg=6;ob_ble_off=1;cfg[1+OB_SLIDE]=4;CHECK(!ob_ble_off==0&&ob_settings_load()&&ob_set[OB_SLIDE]==0);cfg[0]=9;CHECK(!ob_settings_load());
+ cfg[1+OB_SLIDE]=99;ob_set[OB_SLIDE]=1;CHECK(ob_settings_load()&&ob_set[OB_SLIDE]==1);
+ {u8 v4[7]={4,3,2,1,5,1,1};memcpy(cfg,v4,7);ncfg=7;ob_ble_off=0;ob_set[OB_SHUFFLE]=0;CHECK(ob_settings_load()&&ob_ble_off&&!ob_set[OB_SHUFFLE]);for(int i=0;i<5;i++)CHECK(ob_set[i]==v4[i+1]);}  /* saved by v1.0.21 */
+ memset(cfg,0,8);cfg[1+OB_SLIDE]=99;cfg[0]=1;ncfg=6;ob_ble_off=1;cfg[1+OB_SLIDE]=4;CHECK(!ob_ble_off==0&&ob_settings_load()&&ob_set[OB_SLIDE]==0);cfg[0]=9;CHECK(!ob_settings_load());
  p[0]=0;CHECK(ob(8,p,1)==1&&!g_ob_dbg_cmd);p[0]=0x55;CHECK(ob(8,p,1)==0&&g_ob_dbg_cmd==1);CHECK(ob(99,p,0)==1);
- for(int i=4;i<24;i++)CHECK(up(5000,90+i,0)==2);CHECK(ob(2,p,0)==0&&nsent==14+24*11&&maxpkt==20);
+ for(int i=4;i<32;i++)CHECK(up(5000,90+i,0)==2);CHECK(up(5000,1,0)==5);CHECK(ob(2,p,0)==0&&sent[9]==32&&nsent==14+32*11&&maxpkt==20);
+ /* Reorder a full gallery: backwards, then a repeated item near the end is refused. */
+ before=g_ob_dir;u8 r[36];w32(r,g_ob_dir.seq);for(int i=0;i<32;i++)r[4+i]=31-i;CHECK(ob(4,r,36)==0);
+ for(int i=0;i<32;i++)CHECK(g_ob_dir.items[i].off==before.items[31-i].off);
+ w32(r,g_ob_dir.seq);r[4]=r[5]=30;CHECK(ob(4,r,36)==4);boot();CHECK(g_ob_dir.count==32);
 }
 int main(void){
  for(u32 i=0;i<sizeof fl;i++)fl[i]=i*7+(i>>9);
@@ -91,6 +97,12 @@ int main(void){
  CHECK(up(9000,1,0)==2);CHECK(!memcmp(fl+0x1A4000,old,112));
  boot();CHECK(g_ob_dir.count==3&&g_ob_dir.seq==10);
  CHECK(ob_media_delete(0,0)==0);boot();CHECK(g_ob_dir.count==2);
+ /* So is the 24-slot index of v1.0.21, full, newest slot first. */
+ {static u32 v[101];memset(v,0,sizeof v);v[0]=0x4F424431;v[1]=77;v[2]=24;for(int i=0;i<24;i++){v[3+i*4]=0x1A6000+i*8192;v[4+i*4]=5000+i;v[5+i*4]=2;v[6+i*4]=8192;}
+  v[99]=ob_crc32((u8*)v,396);memset(fl+0x1A4000,255,8192);memcpy(fl+0x1A5000,v,400);boot();
+  CHECK(media_ready&&media_slot==1&&g_ob_dir.count==24&&g_ob_dir.seq==77&&g_ob_dir.items[23].len==5023);
+  CHECK(up(9000,1,0)==2&&!memcmp(fl+0x1A5000,v,400));boot();CHECK(g_ob_dir.count==25&&g_ob_dir.seq==78&&g_ob_dir.items[23].off==0x1A6000+23*8192);
+  memset(fl+0x1A4000,255,8192);v[50]^=1;memcpy(fl+0x1A5000,v,400);boot();CHECK(!media_ready);}
  /* Damaged old index is not trusted. */
  memset(fl+0x1A4000,255,8192);old[3]^=4096;memcpy(fl+0x1A4000,old,112);boot();CHECK(!media_ready);
  CHECK(ob_media_reset()==0);boot();CHECK(media_ready&&!g_ob_dir.count);
@@ -101,12 +113,12 @@ int main(void){
  /* Interrupted upload and failed erase leave the gallery alone; retry works. */
  CHECK(up(20000,5,0)==2);CHECK(up(300000,6,40)==-1);boot();CHECK(g_ob_dir.count==1);
  fail_at=erases+2;CHECK(up(30000,7,0)==1);fail_at=-1;boot();CHECK(g_ob_dir.count==1&&up(30000,7,0)==2);
- /* All 24 slots, reboots between. */
- for(int i=2;i<24;i++){CHECK(up(20000+i,10+i,0)==2);boot();CHECK((int)g_ob_dir.count==i+1);}
+ /* All 32 slots, reboots between. */
+ for(int i=2;i<32;i++){CHECK(up(20000+i,10+i,0)==2);boot();CHECK((int)g_ob_dir.count==i+1);}
  CHECK(up(100,40,0)==5);
- for(int i=0;i<24;i++)for(int j=0;j<i;j++){ob_media_item_t*a=&g_ob_dir.items[i],*b=&g_ob_dir.items[j];CHECK(a->off+a->alloc<=b->off||b->off+b->alloc<=a->off);}
+ for(int i=0;i<32;i++)for(int j=0;j<i;j++){ob_media_item_t*a=&g_ob_dir.items[i],*b=&g_ob_dir.items[j];CHECK(a->off+a->alloc<=b->off||b->off+b->alloc<=a->off);}
  /* Torn newest index rolls back one step. */
- u32 at=media_slot?0x1A5000:0x1A4000;fl[at+20]=0;fl[at+40]=0;boot();CHECK(media_ready&&g_ob_dir.count==23);
+ u32 at=media_slot?0x1A5000:0x1A4000;fl[at+20]=0;fl[at+40]=0;boot();CHECK(media_ready&&g_ob_dir.count==31);
  openbadge();
  for(u32 i=0;i<sizeof fl;i++)if(!allowed(i))CHECK(fl[i]==orig[i]);
  puts("media store: all checks passed");}

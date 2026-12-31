@@ -56,7 +56,7 @@ Same frame as above. Replies use the same module and command, are split into not
 | `3` delete | `seq u32`, index | new `seq u32` |
 | `4` order | `seq u32`, one current index per place | new `seq u32` |
 | `5` read | `seq u32`, index, offset `u32`, length `u16` (max 480), notification size (20 to 240) | index, offset `u32`, data |
-| `6` get settings | none | count, then brightness, Bluetooth auto-off, screen off, slideshow, auto-lock |
+| `6` get settings | none | count, then brightness, Bluetooth auto-off, screen off, slideshow, auto-lock, shuffle (from v1.0.22) |
 | `7` set | setting number, value | as `6` |
 | `9` disconnect | `0x55` | none; the badge hangs up after 0.2 s and becomes visible again |
 | `8` update mode | `0x55` | none; the badge disconnects and shows the Update screen |

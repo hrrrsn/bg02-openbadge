@@ -1,5 +1,5 @@
-// Checks the update login in Badge Studio against known answers. Run with node.
-const s = require('fs').readFileSync(__dirname + '/../studio/index.html', 'utf8')
+// Checks the update login in OpenBadge Studio against known answers. Run with node.
+const s = require('fs').readFileSync(__dirname + '/../studio/update.js', 'utf8')
 const vectors = [
   ['4420823cfde6f1c26b30f90ec7dd01e4', '4a59deec387200d944b251ab58280d7b'],
   ['887534a20f0b0d04c36ed80e71e0fd77', 'b73707344b72d3ecaf3a248cb07d03f4'],

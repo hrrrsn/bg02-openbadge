@@ -32,7 +32,7 @@ static void ob_show_page_raw(ob_page_t p, u8 push_hist)
     if (p == OB_PAGE_GALLERY) {
         ob_lock_card_hide(0);
         lv_label_set_text(g_empty_gallery, ob_storage_bad() ? "Storage needs formatting\n\nPress and hold" :
-            "No pictures yet\n\nSend one from Badge Studio");
+            "No pictures yet\n\nSend some from\nOpenBadge Studio");
         if (g_ob_dir.count) { lv_obj_add_flag(g_empty_gallery, LV_OBJ_FLAG_HIDDEN); }
         else { lv_obj_clear_flag(g_empty_gallery, LV_OBJ_FLAG_HIDDEN); }
         lv_scr_load(g_tscr_gal);
@@ -343,7 +343,7 @@ static void ob_ui_timer_cb(lv_timer_t *t)
         else if (clip ? g_tclip_done : timer_get_ms() - g_tslide_ms >= ob_slide_s[ob_set[OB_SLIDE]] * 1000UL) {
             g_tslide_ms = timer_get_ms();
             photo_resume();             /* full speed to decode; the still then rests again */
-            ob_media_select((u8)((g_tgallery_idx + 1) % total));
+            ob_media_select(ob_slide_next());
             g_tmedia_need_draw = 1;
         }
         if (!total || !ob_gallery_owns_panel()) { return; }

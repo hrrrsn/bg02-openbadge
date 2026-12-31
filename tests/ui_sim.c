@@ -108,7 +108,7 @@ int main(int argc, char **argv)
     drag(120, 40, 120, 200); drag(120, 220, 120, 60); CHECK(g_tpage == OB_PAGE_GALLERY);
     g_ob_clock_word = 9 << 12 | 41 << 6; g_ob_clock_ms = now; tap(120, 120); shot("05-panel-clock");
     tap(169, 122); CHECK(g_bright_idx == 3 && g_tpage == OB_PAGE_SHADE); tap(169, 122); tap(169, 122); tap(169, 122); CHECK(g_bright_idx == 0 && backlight == 10); tap(169, 122); tap(169, 122); CHECK(g_bright_idx == 2);
-    run(2500); CHECK(ncfg == OB_SET_N + 2 && cfg[1] == 2 && cfg[6] == 0);
+    run(2500); CHECK(ncfg == OB_SET_N + 2 && cfg[1] == 2 && cfg[7] == 0);
     tap(88, 207); CHECK(g_tpage == OB_PAGE_SETTINGS); run(300); shot("06-settings"); heap("settings");
     tap(120, 65); CHECK(ob_set[OB_BRIGHT] == 3); for (int i = 0; i < 5; i++) tap(120, 65); CHECK(ob_set[OB_BRIGHT] == 2);
     drag(120, 200, 120, 40); drag(120, 200, 120, 20); drag(120, 200, 120, 20); shot("07-settings-end"); CHECK(g_tpage == OB_PAGE_SETTINGS);
@@ -136,7 +136,12 @@ int main(int argc, char **argv)
     /* It carries on through a lock and after the menu, and waits in the menu. */
     ob_touch_lock(); at = g_tgallery_idx; run(5600); CHECK(g_ob_touch_locked && g_tgallery_idx != at && ob_gallery_owns_panel()); ob_touch_unlock(); run(1000);
     tap(120, 120); CHECK(g_tpage == OB_PAGE_SHADE); at = g_tgallery_idx; run(7000); CHECK(g_tgallery_idx == at); ob_show_gallery(); run(5600); CHECK(g_tgallery_idx != at);
-    p[0] = OB_SLIDE; p[1] = 0; CHECK(!cmd(OB_SET, p, 2)); at = g_tgallery_idx; run(9000); CHECK(g_tgallery_idx == at && cfg[1 + OB_SLIDE] == 0); ob_media_select(0); ob_show_gallery();
+    p[0] = OB_SLIDE; p[1] = 0; CHECK(!cmd(OB_SET, p, 2)); 
+    /* Shuffle: each round shows every item once, never the same one twice running, and not always in order. */
+    { u8 keep = g_tgallery_idx; int odd = 0; p[0] = OB_SHUFFLE; p[1] = 1; CHECK(!cmd(OB_SET, p, 2) && last_sent[9] == 6);
+      CHECK(g_ob_dir.count > 2); for (int r = 0; r < 200; r++) { u32 s = 1u << g_tgallery_idx; for (u32 i = 1; i < g_ob_dir.count; i++) { u8 was = g_tgallery_idx; now += 37 * r + 11; g_tgallery_idx = ob_slide_next(); CHECK(g_tgallery_idx < g_ob_dir.count && g_tgallery_idx != was && !(s >> g_tgallery_idx & 1)); s |= 1u << g_tgallery_idx; odd += g_tgallery_idx != (was + 1) % g_ob_dir.count; } }
+      CHECK(odd > 50); g_tgallery_idx = keep; p[1] = 0; CHECK(!cmd(OB_SET, p, 2)); p[0] = OB_SLIDE; CHECK(!cmd(OB_SET, p, 2)); }
+    at = g_tgallery_idx; run(9000); CHECK(g_tgallery_idx == at && cfg[1 + OB_SLIDE] == 0); ob_media_select(0); ob_show_gallery();
     tap(120, 120); tap(152, 207); CHECK(g_tpage == OB_PAGE_POWER); shot("16-power"); tap(120, 67); CHECK(g_ob_dbg_cmd == 9); g_ob_dbg_cmd = 0; tap(120, 195); CHECK(g_tpage == OB_PAGE_SHADE); ob_show_gallery(); run(300);
     /* Hold Power: a countdown from any page, cancelled by letting go. */
 #define HOLD(ms) for (int h = 0; h <= (ms); h += 20) { g_badge_power_hold_ms = h ? h : 1; run(20); }
@@ -146,9 +151,9 @@ int main(int argc, char **argv)
     charging = 1; run(100); HOLD(5000); CHECK(power_off == 1); g_badge_power_hold_ms = 0; charging = 0; run(3000); CHECK(ob_gallery_owns_panel());
     ob_touch_lock(); run(2000); HOLD(5000); CHECK(power_off == 1 && g_ob_touch_locked); g_badge_power_hold_ms = 0; ob_touch_unlock(); run(1500); CHECK(ob_gallery_owns_panel()); power_off = 0;
     /* Bluetooth: the button changes it, the choice is saved, and it comes back the same. */
-    tap(120, 120); tap(71, 122); CHECK(!g_ble_want_on && g_ob_ble_req == 1); run(600); shot("09-bluetooth-off"); run(2500); CHECK(cfg[6] == 1);
+    tap(120, 120); tap(71, 122); CHECK(!g_ble_want_on && g_ob_ble_req == 1); run(600); shot("09-bluetooth-off"); run(2500); CHECK(cfg[7] == 1);
     ob_ble_off = 0; g_ble_want_on = 1; ble_ons = ble_offs = 0; CHECK(ob_settings_load() && ob_ble_off); ob_ble_restore(); CHECK(!g_ble_want_on && ble_offs == 1 && !ble_ons);
-    tap(71, 122); CHECK(g_ble_want_on && g_ob_ble_req == 2); conn = 1; run(600); shot("09-bluetooth-linked"); conn = 0; run(2500); CHECK(cfg[6] == 0);
+    tap(71, 122); CHECK(g_ble_want_on && g_ob_ble_req == 2); conn = 1; run(600); shot("09-bluetooth-linked"); conn = 0; run(2500); CHECK(cfg[7] == 0);
     CHECK(ob_settings_load() && !ob_ble_off); ob_ble_restore(); CHECK(g_ble_want_on && ble_ons == 1); ob_show_gallery(); run(300);
     /* The badge hangs up when asked, or after three silent minutes. */
     CHECK(!ob_link_should_drop()); conn = 1; CHECK(!ob_link_should_drop()); now += 170000; CHECK(!ob_link_should_drop()); cmd(OB_INFO, p, 0); CHECK(last_sent[9] == 4);

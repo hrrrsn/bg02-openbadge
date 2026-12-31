@@ -187,7 +187,7 @@ static int ob_ble_idle_off(void)
 static void ob_refresh_shade(void)
 {
     char clk[16];
-    /* The clock is only known once Badge Studio has set it. */
+    /* The clock is only known once OpenBadge Studio has set it. */
     u8 big = g_ob_clock_word && !ob_bt_running();
     if (big) { ob_fmt_clock(clk, sizeof(clk)); }
     lv_label_set_text(g_tlbl_shade_clk, big ? clk : ob_bt_running() ? "Battery test" : "OpenBadge");

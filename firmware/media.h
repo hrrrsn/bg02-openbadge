@@ -88,18 +88,25 @@ static u32 ob_dir_crc(const ob_media_dir_t *d)
     return ob_crc32((const u8 *)d, (u32)offsetof(ob_media_dir_t, crc));
 }
 
-/* Accept the old 6-slot index in RAM. The next commit writes the new format to
- * the other slot, so the old index stays intact until then. */
+/* Accept an older, shorter index in RAM. The next commit writes the new format
+ * to the other slot, so the old index stays intact until then. */
 static void ob_dir_upgrade(ob_media_dir_t *d)
 {
-    u32 n = (u32)offsetof(ob_media_dir_t, items) + OB_OLD_ITEMS * sizeof(ob_media_item_t);
-    u32 crc;
-    memcpy(&crc, (const u8 *)d + n, sizeof(crc));
-    if (d->magic != OB_OLD_MAGIC || d->count > OB_OLD_ITEMS ||
-        ob_crc32((const u8 *)d, n) != crc) { return; }
-    memset((u8 *)d + n, 0, sizeof(*d) - n);
-    d->magic = OB_DIR_MAGIC;
-    d->crc = ob_dir_crc(d);
+    static const struct { u32 magic, slots; } old[2] = {
+        { 0x544F4E5AUL, 6 },    /* "TONZ", Tony E-Badge */
+        { 0x4F424431UL, 24 },   /* "OBD1", up to v1.0.21 */
+    };
+    for (int i = 0; i < 2; i++) {
+        u32 n = (u32)offsetof(ob_media_dir_t, items) + old[i].slots * sizeof(ob_media_item_t);
+        u32 crc;
+        if (d->magic != old[i].magic || d->count > old[i].slots) { continue; }
+        memcpy(&crc, (const u8 *)d + n, sizeof(crc));
+        if (ob_crc32((const u8 *)d, n) != crc) { return; }
+        memset((u8 *)d + n, 0, sizeof(*d) - n);
+        d->magic = OB_DIR_MAGIC;
+        d->crc = ob_dir_crc(d);
+        return;
+    }
 }
 
 static int ob_dir_valid(const ob_media_dir_t *d)
@@ -246,12 +253,12 @@ static int ob_media_delete(u32 idx, int all)
 /* perm[i] is the current index of the item that moves to place i. */
 static int ob_media_order(const u8 *perm, u32 n)
 {
-    u32 seen = 0;
+    u8 seen[OB_MAX_ITEMS] = { 0 };
     if (!media_ready || media_readonly || media_editing || g_ob_rx_active || g_ob_media_dirty ||
         n != g_ob_dir.count) { return -1; }
     for (u32 i = 0; i < n; i++) {
-        if (perm[i] >= n || (seen & (1UL << perm[i]))) { return -1; }
-        seen |= 1UL << perm[i];
+        if (perm[i] >= n || seen[perm[i]]) { return -1; }
+        seen[perm[i]] = 1;
     }
     media_editing = 1;
     media_next = g_ob_dir;

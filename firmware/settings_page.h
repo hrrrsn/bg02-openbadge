@@ -61,6 +61,7 @@ static void ob_set_refresh(void)
     ob_set_text(OB_BLE_IDLE, "%s", ble[ob_set[OB_BLE_IDLE]]);
     ob_set_text(OB_SLEEP, "%s", slp[ob_set[OB_SLEEP]]);
     ob_set_text(OB_SLIDE, "%s", ob_slide_txt[ob_set[OB_SLIDE]]);
+    ob_set_text(OB_SHUFFLE, "%s", ob_set[OB_SHUFFLE] ? "On" : "Off");
     ob_set_text(OB_AUTOLOCK, "%s", ob_set[OB_AUTOLOCK] ? "10 s" : "Off");
     ob_set_text(ROW_FW, "OpenBadge %s", OB_VERSION);
     ob_set_text(ROW_BAT, "%u%%  %u.%02u V", (unsigned)get_vbat_percent(), mv / 1000, mv % 1000 / 10);
@@ -91,7 +92,7 @@ static void ob_list_open(u8 about)
     typedef struct { u8 row; const char *name; } row_t;
     static const row_t set_rows[] = {
         { 0xFF, LV_SYMBOL_SETTINGS "  Settings" },
-        { OB_BRIGHT, "Brightness" }, { OB_SLIDE, "Slideshow" }, { OB_SLEEP, "Screen off" },
+        { OB_BRIGHT, "Brightness" }, { OB_SLIDE, "Slideshow" }, { OB_SHUFFLE, "Shuffle" }, { OB_SLEEP, "Screen off" },
         { OB_BLE_IDLE, "Bluetooth off" }, { OB_AUTOLOCK, "Auto-lock" },
         { ROW_UPDATE, "Update firmware" }, { ROW_ABOUT, "About" },
         { ROW_BACK, "Back" },

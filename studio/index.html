@@ -1,576 +1,90 @@
-<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>Badge Studio</title>
-<style>
-:root{--ink:#17204d;--soft:#5a6388;--field:#2743c9;--deep:#1b2f96;--sun:#ffc933;--page:#eef1fb;--line:#d3d9f0;--red:#b3243f;--round:"Arial Rounded MT Bold","SF Pro Rounded",Nunito,"Trebuchet MS",sans-serif}
-*{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;background:var(--page);color:var(--ink);font:16px/1.5 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif}
-main{max-width:1120px;margin:0 auto;padding:24px}
-h1,h2{font-family:var(--round);font-weight:400;margin:0;line-height:1.2}h1{font-size:26px}h2{font-size:22px}
-p{margin:0}small,.quiet{color:var(--soft);font-size:14px}
-header{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:24px}header h1{margin-right:auto}
-button,.pick,select{font-family:inherit;font-size:15px;font-weight:600;line-height:1.2;color:var(--ink);cursor:pointer}
-button{border:0;border-radius:99px;padding:12px 20px;background:var(--ink);color:#fff}button.dim{background:none;box-shadow:inset 0 0 0 2px var(--ink);color:var(--ink)}
-button:disabled{opacity:.45;cursor:default}
-:focus-visible,.pick:focus-within{outline:3px solid var(--sun);outline-offset:3px}
-.bench{display:grid;grid-template-columns:400px 1fr;gap:48px;align-items:start}
-/* The badge */
-#stage{background:var(--field);color:#fff;border-radius:32px;padding:40px 32px 28px;display:grid;gap:18px;justify-items:center;text-align:center}
-#stage.over{background:var(--deep)}
-.shell{position:relative;width:308px;height:308px;border-radius:50%;background:#fafbff;padding:16px;box-shadow:inset 0 -10px 0 #cfd6ef,0 14px 0 var(--deep)}
-.shell::before,.shell::after{content:"";position:absolute;right:-9px;width:14px;height:42px;border-radius:0 8px 8px 0;background:#cfd6ef}.shell::before{top:92px;transform:rotate(-12deg)}.shell::after{top:174px;transform:rotate(12deg)}
-canvas{display:block;width:276px;height:276px;border-radius:50%;background:#0a0d1c;position:relative;z-index:1;touch-action:none}canvas.crop{cursor:grab}canvas.crop:active{cursor:grabbing}
-.pick{position:absolute;z-index:2;inset:16px;border-radius:50%;display:grid;place-content:center;gap:6px;color:#fff;font-family:var(--round);font-size:20px;font-weight:400}.pick small{color:#b9c4f5;font-family:"Avenir Next",system-ui,sans-serif}
-.pick input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer;font-size:0}
-#stage.has .pick{position:relative;inset:auto;font:600 15px "Avenir Next",system-ui,sans-serif;text-decoration:underline;text-underline-offset:4px;border-radius:8px;padding:2px 8px}#stage.has .pick small{display:none}
-.tools{width:100%;display:none;gap:14px;margin-top:8px}#stage.has .tools{display:grid}
-.tools>label{display:grid;grid-template-columns:76px 1fr 44px;gap:12px;align-items:center;text-align:left;font-size:15px}.tools select{grid-column:2/4}
-input[type=range]{width:100%;accent-color:var(--sun)}
-#clip{display:grid;gap:8px}#strip{position:relative;height:52px;border-radius:12px;background:var(--deep);touch-action:none;cursor:pointer}#strip canvas{width:100%;height:100%;border-radius:12px;opacity:.55;touch-action:none}
-#win{position:absolute;z-index:2;top:-4px;bottom:-4px;min-width:28px;border:4px solid var(--sun);border-width:4px 14px;border-radius:14px;cursor:grab}#win b{position:absolute;top:-4px;bottom:-4px;width:22px;cursor:ew-resize}#win b::after{content:"";position:absolute;top:32%;bottom:32%;left:50%;width:3px;margin-left:-1px;border-radius:2px;background:var(--ink)}#h0{left:-18px}#h1{right:-18px}#win b:focus-visible{outline-color:#fff;outline-offset:1px;border-radius:10px}
-#fit{justify-self:center;background:none;box-shadow:inset 0 0 0 2px #fff;color:#fff}
-#stage small{color:#cfd8ff}#send{background:var(--sun);color:var(--ink);font-size:17px;padding:15px;width:100%}
-#msg{min-height:1.5em;overflow-wrap:anywhere}
-progress{appearance:none;width:100%;height:10px;border:0;border-radius:9px;overflow:hidden;background:var(--deep)}progress::-webkit-progress-bar{background:var(--deep)}progress::-webkit-progress-value{background:var(--sun)}progress[value="0"]{display:none}
-/* The collection */
-.top{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
-#store{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--line);margin:16px 0 8px}#store i{height:100%}#used{background:var(--field)}#plus{background:var(--sun)}#plus.over{background:var(--red)}
-.keys{display:flex;gap:20px;flex-wrap:wrap}.key::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;background:var(--c)}
-#items{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:26px 14px;list-style:none;margin:28px 0 20px;padding:0}
-#items li{display:grid;gap:8px;justify-items:center;text-align:center;cursor:grab}#items li.drag{opacity:.35}
-#items .pic{width:116px;height:116px;border-radius:50%;border:6px solid #fff;background:#dfe5f8 center/cover;box-shadow:0 5px 0 #c3cbe8;display:grid;place-items:center;color:var(--soft);font-size:13px}
-#items li.over .pic{border-color:var(--sun)}
-#items .acts{display:flex;gap:2px}#items button{background:none;color:var(--ink);padding:5px 10px;font-size:14px;min-width:34px;border-radius:8px}#items button:not(:disabled):hover{background:var(--line)}#items .acts button.del{color:var(--red)}#items button:disabled{opacity:.25}
-#before p{max-width:44ch;margin-top:12px}#before ol{padding-left:20px;margin:20px 0;display:grid;gap:10px;max-width:48ch}
-/* Settings and firmware */
-.under{display:grid;grid-template-columns:1fr 1fr;gap:48px;margin-top:56px;padding-top:36px;border-top:2px solid var(--line)}
-#opts{margin-top:12px}#opts label{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:9px 0}
-select{background:#fff;border:2px solid var(--line);border-radius:10px;padding:8px 10px;font-size:15px}
-dl{margin:20px 0;display:grid;gap:8px}dl div{display:flex;justify-content:space-between;gap:16px}dt{color:var(--soft)}dd{margin:0}
-#firmware{display:grid;gap:14px;justify-items:start}#fwMsg{overflow-wrap:anywhere;font-weight:600}
-@media(max-width:900px){.bench,.under{grid-template-columns:1fr;gap:36px}main{padding:16px}#stage{border-radius:24px;padding:28px 18px 22px}}
-@media(max-width:380px){.shell{width:268px;height:268px}canvas{width:236px;height:236px}}
-</style>
-<main><header><h1>Badge Studio</h1><span class="quiet" id="device">Not connected</span><button id="connect">Connect badge</button></header>
-<div class="bench">
-<section id="stage" aria-label="New picture"><div class="shell"><canvas width="240" height="240" id="screenView" aria-label="Preview"></canvas><span id="slotA"><label class="pick" id="picker"><span id="pickText">Choose a file</span><small>or drop an image, GIF or video</small><input type=file id="file" accept="image/jpeg,image/png,image/webp,image/gif,video/*,.mov,.m4v"></label></span></div>
-<span id="slotB"></span>
-<div class="tools"><div id="clip" hidden><div id="strip"><canvas width="640" height="104"></canvas><div id="win"><b id="h0" role="slider" tabindex="0" aria-label="Clip start"></b><b id="h1" role="slider" tabindex="0" aria-label="Clip end"></b></div></div><small id="clipText"></small></div>
-<label id="zoomRow" hidden>Zoom <input type="range" id="zoom" min="1" max="4" step="0.01" value="1"><span></span></label>
-<label>Quality <input type="range" min="15" max="100" value="75" id="quality"><span id="value">75%</span></label>
-<label id="rateRow" hidden>Playback <select id="rate"><option value="0">Automatic</option><option value="5">5 frames a second</option><option value="10">10 frames a second</option><option value="15">15 frames a second</option></select></label>
-<small id="details"></small><button id="fit" hidden>Make it fit</button><button id="send" disabled>Send to badge</button></div>
-<progress id="bar" value="0" max="1"></progress><output id="msg" role="status"></output></section>
-<div>
-<section id="before"><h2>Connect your badge</h2><p>See what is on it, change the order, and delete what you no longer want.</p>
-<ol><li>Check that Bluetooth is on: tap the picture on the badge and look at the Bluetooth button. </li><li>Disconnect it from other phones and computers.</li><li>Choose Connect badge and pick the one that starts with LJ733.</li></ol>
-<p class="quiet">Works in Chrome and Edge. Your pictures go straight to the badge and nowhere else.</p></section>
-<section id="gallery" hidden><div class="top"><h2>On your badge</h2><span class="quiet" id="slots"></span></div>
-<div id="store" role="img" aria-label="Badge storage"><i id="used"></i><i id="plus"></i></div>
-<div class="keys"><small class="key" style="--c:var(--field)" id="kUsed"></small><small class="key" style="--c:var(--sun)" id="kPlus"></small><small class="key" style="--c:var(--line)" id="kFree"></small></div>
-<small id="gap" hidden></small><ol id="items"></ol><small id="gHint"></small></section></div></div>
-<div class="under" id="under" hidden><section id="settings" hidden><h2>Settings</h2><div id="opts"></div></section>
-<div><h2>This badge</h2><dl id="about"></dl>
-<section id="firmware" hidden><p id="fwText"></p><button id="fw" class="dim">Update firmware</button><progress id="fwBar" value="0" max="1" hidden></progress><output id="fwMsg" role="status"></output></section></div></div>
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenBadge Studio</title>
+<link rel="stylesheet" href="style.css?v=24">
+<body data-view="off">
+
+<header id="bar">
+  <h1>OpenBadge Studio</h1>
+  <div id="status" hidden>
+    <span id="device"></span>
+    <span id="room"></span>
+  </div>
+  <button id="paneBtn" class="plain" hidden>Settings</button>
+  <button id="bye" class="plain" hidden>Disconnect</button>
+  <a id="source" href="https://github.com/hrrrsn/bg02-openbadge">Source on GitHub</a>
+</header>
+
+<main>
+  <section id="stage" aria-label="New pictures">
+    <input type="file" id="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,video/*,.mov,.m4v" aria-label="Choose pictures, GIFs or videos">
+    <div id="rig">
+      <i id="strap"></i>
+      <div class="shell">
+        <canvas width="240" height="240" id="screenView" aria-label="Preview"></canvas>
+        <img id="idle" src="panel.png" alt="The badge's quick settings, with the Bluetooth button at the top left" width="240" height="240">
+        <label class="pick" for="file"><b>Choose files</b><small>or drop pictures, GIFs and videos here</small></label>
+      </div>
+    </div>
+    <label id="early" for="file">Or get your pictures ready first</label>
+    <ul id="tray" aria-label="Files to send"></ul>
+    <div class="tools" id="tools">
+      <div id="clip" hidden>
+        <div id="strip"><canvas width="640" height="104"></canvas><div id="win"><b id="h0" role="slider" tabindex="0" aria-label="Clip start"></b><b id="h1" role="slider" tabindex="0" aria-label="Clip end"></b></div></div>
+        <small id="clipText"></small>
+      </div>
+      <label id="zoomRow" hidden>Zoom <input type="range" id="zoom" min="1" max="4" step="0.01" value="1"><span></span></label>
+      <label>Quality <input type="range" min="15" max="100" value="60" id="quality"><span id="value">60%</span></label>
+      <label id="rateRow" hidden>Playback <select id="rate"><option value="0">Automatic</option><option value="5">5 frames a second</option><option value="10">10 frames a second</option><option value="15">15 frames a second</option></select></label>
+      <small id="details"></small>
+      <button id="fit" hidden>Make it fit</button>
+      <button id="send" class="sun" disabled>Send to badge</button>
+    </div>
+    <progress id="bar2" value="0" max="1"></progress>
+    <output id="msg" role="status"></output>
+  </section>
+
+  <div id="side">
+  <aside id="newer" hidden><div><b id="newTitle"></b><span id="newText"></span></div><button id="newBtn">Update</button></aside>
+  <section id="before">
+    <h2>Connect your badge</h2>
+    <p>Send it pictures, GIFs and videos, sort what is already there, and change its settings.</p>
+    <button id="connect" class="sun">Connect badge</button>
+    <output id="linkMsg" role="status"></output>
+    <ol>
+      <li>On the badge, tap the picture. The Bluetooth button should say On.</li>
+      <li>Disconnect it from other phones and computers.</li>
+      <li>Press Connect badge and pick the one that starts with LJ733.</li>
+    </ol>
+    <p class="quiet">Works in Chrome and Edge. Your pictures go straight to the badge and nowhere else.</p>
+    <p class="quiet" id="shop">No badge yet? OpenBadge runs on the BG02, about US$5 <a href="https://s.click.aliexpress.com/e/_c3wkUiTW">on AliExpress</a>. It needs <a href="https://github.com/hrrrsn/bg02-openbadge#install">OpenBadge installed</a> first.</p>
+  </section>
+
+  <section id="gallery" hidden>
+    <div class="top"><h2>On your badge</h2><span class="quiet" id="slots"></span></div>
+    <div id="store" role="img" aria-label="Badge storage"><i id="used"></i><i id="plus"></i></div>
+    <div class="keys"><small class="key" style="--c:var(--used)" id="kUsed"></small><small class="key" style="--c:var(--plus)" id="kPlus"></small><small class="key" style="--c:var(--line)" id="kFree"></small></div>
+    <small id="gap" hidden></small>
+    <ol id="items"></ol>
+    <small id="gHint"></small>
+  </section>
+  </div>
 </main>
-<script>
-const $=id=>document.getElementById(id), ctx=$('screenView').getContext('2d')
-const bytes=(...v)=>Uint8Array.from(v), be=n=>bytes(n>>>24,n>>>16,n>>>8,n), le=n=>be(n).reverse(), sleep=ms=>new Promise(r=>setTimeout(r,ms))
-function join(...parts){let a=new Uint8Array(parts.reduce((n,p)=>n+p.length,0)),i=0;for(let p of parts){a.set(p,i);i+=p.length}return a}
-const tag=s=>new TextEncoder().encode(s), words=(...v)=>join(...v.map(le)), rd=(p,i,n)=>{let v=0;while(n--)v=v*256+p[i++];return v}
-function crc32(p){let c=~0;for(const x of p){c^=x;for(let b=0;b<8;b++)c=c>>>1^(0xEDB88320&-(c&1))}return ~c>>>0}
 
-/* ---------- Media ---------- */
-function chunk(name,...data){let p=join(...data);return join(tag(name),le(p.length),p, new Uint8Array(p.length%2))}
-function avi(frames,period=100000){
- const n=frames.length, max=Math.max(...frames.map(f=>f.length))
- const main=chunk('avih',words(period,Math.ceil(max*1000000/period),0,0,n,0,1,max,240,240,0,0,0,0))
- const stream=chunk('strh',tag('vidsMJPG'),words(0,0,0,period,1000000,0,n,max,-1,0,0,0x00f000f0))
- const fmt=chunk('strf',words(40,240,240,0x180001),tag('MJPG'),words(240*240*3,0,0,0,0))
- return chunk('RIFF',tag('AVI '),chunk('LIST',tag('hdrl'),main,chunk('LIST',tag('strl'),stream,fmt)),chunk('LIST',tag('movi'),...frames.map(f=>chunk('00dc',f))))
-}
-const LIMIT=548*1024, sector=n=>Math.ceil(n/4096)*4096
-let media,cover,kind,selected,preview,still,encoding=false,gen=0,clip=null,shots={key:"",list:[]},view={z:1,x:.5,y:.5},retry
-let dev,tx,busy=false,ready=false,pending,info=null,items=[],opts=[],free=0
-const kib=n=>Math.round(n/1024)+' KB', say=s=>$('msg').textContent=s
-function update(){ $('send').disabled=busy||!ready||!media||sector(media.length)>free
- for(let id of ['connect','quality','file','rate','fw'])$(id).disabled=busy&&!(id==='file'&&encoding)
- $('fit').disabled=busy
- document.querySelectorAll('#items button,#opts select').forEach(e=>e.disabled=busy||!ready||e.dataset.end==='1')
- storage() }
-async function run(fn,tell=say){if(busy)return;busy=true;update();try{await fn()}catch(e){if(!e.quiet)tell(e.message)}finally{busy=false;update()}}
-function show(img){ctx.drawImage(img,0,0,240,240)}
-/* The crop is a square of the source, centred on view.x/y; view.z=1 fills the circle. */
-function side(img){return [img.videoWidth||img.displayWidth||img.width,img.videoHeight||img.displayHeight||img.height]}
-function draw(img,c=ctx,v=view){
- const [w,h]=side(img),s=Math.min(w,h)/v.z,at=(c,n)=>s>=n?(n-s)/2:Math.min(n-s,Math.max(0,c*n-s/2)),x=at(v.x,w),y=at(v.y,h)
- v.x=(x+s/2)/w;v.y=(y+s/2)/h
- c.fillStyle='#000';c.fillRect(0,0,240,240);c.drawImage(img,x,y,s,s,0,0,240,240)}
+<dialog id="pane" aria-labelledby="paneTitle">
+  <div class="top"><h2 id="paneTitle">Settings</h2><button id="paneX" class="plain">Close</button></div>
+  <div id="opts"></div>
+  <section id="aboutBox"><h3>This badge</h3><dl id="about"></dl></section>
+  <section id="firmware" hidden><h3>Firmware</h3><p id="fwText"></p><button id="fw">Update firmware</button><progress id="fwBar" value="0" max="1" hidden></progress><output id="fwMsg" role="status"></output></section>
+</dialog>
+<output id="toast" role="status" popover="manual"></output>
 
-/* Video: frames are read by seeking, kept at a size that still allows zooming,
- * and reused until the trim or the frame rate changes. */
-const MAX_FRAMES=200, MIN_CLIP=.3, isVideo=f=>/^video\//.test(f.type)||/\.(mp4|m4v|mov|webm|mkv)$/i.test(f.name)
-const clipFps=()=>+$('rate').value||10, secs=t=>Math.floor(t/60)+':'+(t%60).toFixed(1).padStart(4,'0')
-const work2d=Object.assign(document.createElement('canvas'),{width:240,height:240}), wctx=work2d.getContext('2d')
-let seeking=Promise.resolve()
-function stopIf(id){if(id!==gen)throw Object.assign(Error('Stopped'),{quiet:true})}
-function on(v,ok,ms=15000){return new Promise((res,rej)=>{const end=f=>x=>{clearTimeout(t);v.removeEventListener(ok,y);v.removeEventListener('error',n);f(x)},y=end(res),n=end(()=>rej(Error('This browser cannot open that video. Try an MP4 (H.264) copy.'))),t=setTimeout(n,ms);v.addEventListener(ok,y);v.addEventListener('error',n)})}
-function seek(v,t){const p=seeking.then(async()=>{const w=on(v,'seeked');v.currentTime=Math.min(t,Math.max(0,v.duration-.001));await w});seeking=p.catch(()=>{});return p}
-function closeClip(){if(clip){clip.v.removeAttribute('src');clip.v.load();URL.revokeObjectURL(clip.url)}clip=null;shots.list.forEach(b=>b.close());shots={key:'',list:[]};$('clip').hidden=true}
-async function openClip(f,id){
- closeClip()
- const v=document.createElement('video'),url=URL.createObjectURL(f);v.muted=true;v.playsInline=true;v.preload='auto'
- try{const w=on(v,'loadeddata');v.src=url;await w
-  if(!isFinite(v.duration)){const d=on(v,'seeked');v.currentTime=1e7;await d}      // recordings without a length
-  if(!v.videoWidth||!isFinite(v.duration)||!(v.duration>0))throw Error('That file has no picture to show.')
-  stopIf(id)
- }catch(e){v.removeAttribute('src');URL.revokeObjectURL(url);throw e}
- clip={v,url,dur:v.duration,a:0,b:Math.min(v.duration,5)};fixClip();$('clip').hidden=false;placeClip()
- const c=$('strip').firstElementChild,x=c.getContext('2d'),n=10,W=c.width/n,H=c.height;x.clearRect(0,0,c.width,H)
- for(let i=0;i<n;i++){await seek(v,(i+.5)/n*v.duration);stopIf(id);const [w,h]=side(v),k=Math.max(W/w,H/h);x.save();x.beginPath();x.rect(i*W,0,W,H);x.clip();x.drawImage(v,i*W+(W-w*k)/2,(H-h*k)/2,w*k,h*k);x.restore()}
-}
-function fixClip(hold='a'){const c=clip,max=Math.min(c.dur,MAX_FRAMES/clipFps()),min=Math.min(MIN_CLIP,c.dur),len=Math.min(max,Math.max(min,c.b-c.a))
- if(hold==='a'){c.a=Math.min(Math.max(0,c.a),c.dur-len);c.b=c.a+len}else{c.b=Math.max(Math.min(c.dur,c.b),len);c.a=c.b-len}}
-function placeClip(){const {a,b,dur}=clip,pc=t=>100*t/dur+'%';$('win').style.left=pc(a);$('win').style.right=100-100*b/dur+'%'
- for(const [id,t] of [['h0',a],['h1',b]]){const h=$(id);h.ariaValueMin=0;h.ariaValueMax=dur.toFixed(1);h.ariaValueNow=t.toFixed(1);h.ariaValueText=secs(t)}
- $('clipText').textContent=secs(a)+' to '+secs(b)+', '+(b-a).toFixed(1)+' of '+dur.toFixed(1)+' seconds. No sound.'}
-let peekAt=null
-async function peek(t){const idle=peekAt===null;peekAt=t;if(!idle)return;const c=clip
- try{while(peekAt!==null&&clip===c){const at=peekAt;await seek(c.v,at);if(clip===c)draw(c.v);if(peekAt===at)peekAt=null}}catch{}finally{peekAt=null}}
-/* what: a = start handle, b = end handle, m = whole window. A handle at the longest allowed length pulls the other along. */
-function trim(what,t){const c=clip,len=c.b-c.a,min=Math.min(MIN_CLIP,c.dur);if(busy&&!encoding)return
- if(what==='m'){c.a=t;c.b=t+len;fixClip()}
- else if(what==='a'){c.a=Math.max(0,Math.min(t,c.dur-min));c.b=Math.max(c.b,c.a+min);fixClip('a')}
- else{c.b=Math.min(c.dur,Math.max(t,min));c.a=Math.min(c.a,c.b-min);fixClip('b')}
- gen++;clearInterval(preview);media=null;$('fit').hidden=true;placeClip();update();peek(what==='b'?c.b-.05:c.a);again()}
-$('strip').onpointerdown=e=>{if(!clip||busy&&!encoding)return;const box=$('strip').getBoundingClientRect(),at=m=>(m.clientX-box.left)/box.width*clip.dur
- const what=e.target.id==='h0'?'a':e.target.id==='h1'?'b':'m';if(what==='m'&&e.target.id!=='win')trim('m',at(e)-(clip.b-clip.a)/2)
- const off=at(e)-(what==='b'?clip.b:clip.a);$('strip').setPointerCapture(e.pointerId)
- $('strip').onpointermove=m=>clip&&trim(what,at(m)-off);$('strip').onpointerup=$('strip').onpointercancel=()=>{$('strip').onpointermove=null}}
-for(const [id,k] of [['h0','a'],['h1','b']])$(id).onkeydown=e=>{const d={ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1}[e.key];if(d&&clip){e.preventDefault();trim(k,clip[k]+d*(e.shiftKey?1:.1))}}
-async function readClip(id){
- const {v,a,b}=clip,fps=clipFps(),n=Math.max(1,Math.round((b-a)*fps)),key=[a,b,fps].join()
- if(shots.key===key)return
- const [w,h]=side(v),k=Math.min(1,360/Math.min(w,h),960/Math.max(w,h)),list=[]
- try{for(let i=0;i<n;i++){await seek(v,a+(i+.01)/fps);stopIf(id)
-  list.push(await createImageBitmap(v,{resizeWidth:Math.max(1,Math.round(w*k)),resizeHeight:Math.max(1,Math.round(h*k)),resizeQuality:'medium'}))
-  stopIf(id);say('Reading the video… '+Math.round(100*(i+1)/n)+'%')}
- }catch(e){list.forEach(b=>b.close());throw e}
- shots.list.forEach(b=>b.close());shots={key,list}
-}
-async function encode(){
- const id=++gen;encoding=true;update()
- try{await encodeNow(id)}finally{encoding=false}
-}
-async function encodeNow(id){
- media=null;clearInterval(preview);$('bar').value=0;$('details').textContent='';$('fit').hidden=true;say('Preparing…')
- let frames=[],total=0,decoder,elapsed=0,next=0
- const video=isVideo(selected)
- kind=video||selected.type==='image/gif'||/\.gif$/i.test(selected.name)?1:2
- const v={...view}
- try{
- $('rateRow').hidden=kind!==1
- if(video){if(clip?.file!==selected){await openClip(selected,id);clip.file=selected}
-  const len=clip.b-clip.a;fixClip();if(clip.b-clip.a!==len)placeClip()
-  await readClip(id)}
- else{closeClip()
- if(kind===1){if(!window.ImageDecoder)throw Error('GIF decoding requires Chrome or Edge.')
- decoder=new ImageDecoder({data:await selected.arrayBuffer(),type:'image/gif'});await decoder.tracks.ready}}
- const count=video?shots.list.length:decoder?decoder.tracks.selectedTrack.frameCount:1
- // Keep exact GIF delays whenever a single AVI frame interval can express them.
- // A 500 ms hold should cost one JPEG at 2 fps, not five copies at 10 fps.
- const runs=[]
- let encoded=0
- for(let i=0;i<count;i++){
- const img=video?shots.list[i]:decoder?(await decoder.decode({frameIndex:i})).image:await createImageBitmap(selected)
- const delay=video?Math.round(1000000/clipFps()):img.duration||100000
- stopIf(id)
- const fresh=!still
- if(video?i===0:!still)still=await createImageBitmap(img)
- if(fresh){const [w,h]=side(still)
-  $('zoom').min=(Math.min(w,h)/Math.max(w,h)).toFixed(2);$('zoom').value=view.z;$('zoomRow').hidden=false;$('screenView').className='crop'
-  $('stage').className='has';$('slotB').append($('picker'));$('pickText').textContent='Choose a different file'}
- if(i===0)draw(img)
- draw(img,wctx,v);if(!video)img.close()
- const blob=await new Promise(r=>work2d.toBlob(r,'image/jpeg',+$('quality').value/100))
- if(!blob)throw Error('Could not encode this image.')
- const frame=new Uint8Array(await blob.arrayBuffer()),last=runs.at(-1)
- if(last&&last.frame.length===frame.length&&frame.every((v,j)=>last.frame[j]===v))last.delay+=delay
- else{runs.push({frame,delay});encoded+=frame.length}
- if(encoded>16*1024*1024)throw Error('Clip too long. Trim it first.')
- }
- const fps=+$('rate').value
- const gcd=(a,b)=>b?gcd(b,a%b):a
- const common=runs.reduce((t,r)=>gcd(t,r.delay),0)
- let period=fps?Math.round(1000000/fps):100000
- if(!fps&&common>=100000){
-   period=common
-   if(period>1000000){
-     period=1000000
-     while(period>100000&&common%period)period-=1000
-   }
- }
- if(kind!==1)period=100000
- for(const {frame,delay} of runs){
-   elapsed+=delay
-   while(next<elapsed){
-     frames.push(frame);total+=frame.length;next+=period
-     if(total>16*1024*1024)throw Error('Clip too long. Trim it first.')
-   }
- }
- stopIf(id)
- media=kind===1?avi(frames,period):frames[0];cover=frames[0]
- $('details').textContent=(kind===1?frames.length+' frames at '+Number((1000000/period).toFixed(2))+' a second. ':'')+'Takes '+kib(sector(media.length))+' on the badge.'
- if(kind===1){
-   const cache=new Map()
-   for(const f of new Set(frames))cache.set(f,await createImageBitmap(new Blob([f],{type:'image/jpeg'})))
-   stopIf(id)
-   let i=0;const tick=()=>show(cache.get(frames[i++%frames.length]))
-   tick();preview=setInterval(tick,period/1000)
- }
- const big=sector(media.length)>(ready?free:LIMIT);$('fit').hidden=!big||kind!==1||ready&&(info?.count>=info?.max||free<16384)
- say(big?tooBig():ready?(info?.api>=4?'Ready to send.':'Unplug the charger before sending.'):'Connect your badge to send.')
- }catch(e){if(!e.quiet){$('details').textContent='';if(video&&clip?.file!==selected)closeClip()}throw e}finally{decoder?.close()}
-}
-function tooBig(){return !ready?'Too large. The badge holds '+kib(LIMIT)+' at most.':info?.count>=info?.max?'The gallery is full. Delete something first.':'Too large. The biggest single file that fits now is '+kib(free)+'.'}
-/* Lower the quality first, then shorten a video. */
-$('fit').onclick=()=>run(async()=>{
- const max=ready?free:LIMIT,q=$('quality'),set=n=>{q.value=n;$('value').textContent=q.value+'%'}
- for(let i=0;i<8&&media&&sector(media.length)>max;i++){
-  if(+q.value>35)set(Math.max(35,+q.value-20))
-  else if(clip&&clip.b-clip.a>MIN_CLIP){clip.b=clip.a+(clip.b-clip.a)*max/media.length*.94;fixClip();placeClip()}
-  else if(+q.value>15)set(15)
-  else break
-  await encode()
- }})
-function pick(f){if(!f)return;if(encoding){gen++;setTimeout(()=>pick(f),60);return}if(!busy){clearTimeout(retry);selected=f;still=null;view={z:1,x:.5,y:.5};run(encode)}}
-function again(){clearTimeout(retry);retry=setTimeout(()=>busy?again():selected&&run(encode),350)}
-function recrop(){if(!still||busy&&!encoding)return;gen++;clearInterval(preview);draw(still);media=null;update();again()}
-$('zoom').oninput=e=>{view.z=+e.target.value;recrop()}
-$('screenView').onwheel=e=>{if(!still)return;e.preventDefault();view.z=Math.min(4,Math.max(+$('zoom').min,view.z*Math.exp(-e.deltaY/500)));$('zoom').value=view.z;recrop()}
-$('screenView').onpointerdown=e=>{if(!still||busy&&!encoding)return;e.target.setPointerCapture(e.pointerId);let px=e.clientX,py=e.clientY
- e.target.onpointermove=m=>{const [w,h]=side(still),k=Math.min(w,h)/view.z/e.target.clientWidth
-  view.x-=(m.clientX-px)*k/w;view.y-=(m.clientY-py)*k/h;px=m.clientX;py=m.clientY;recrop()}
- e.target.onpointerup=e.target.onpointercancel=()=>{e.target.onpointermove=null}}
-$('file').onchange=e=>{pick(e.target.files[0]);e.target.value=''};ondragover=e=>{e.preventDefault();$('stage').classList.toggle('over',e.dataTransfer.types.includes('Files'))};ondragleave=e=>{if(!e.relatedTarget)$('stage').classList.remove('over')};ondrop=e=>{e.preventDefault();$('stage').classList.remove('over');pick(e.dataTransfer.files[0])}
-$('rate').onchange=()=>selected&&run(encode)
-$('quality').oninput=e=>$('value').textContent=e.target.value+'%';$('quality').onchange=()=>selected&&run(encode)
-
-/* ---------- Badge link (FitPro frames on the 7E40 service) ---------- */
-const uuid=n=>'7e40000'+n+'-b5a3-f393-e0a9-e50e24dcca9d',sum=a=>a.reduce((n,b)=>n+b,0), RCSP=0xAE00
-let rxBuf=new Uint8Array(),dataWriteSize=160,notify=160,turn=Promise.resolve()
-function receive(e){
- rxBuf=join(rxBuf,new Uint8Array(e.target.value.buffer,e.target.value.byteOffset,e.target.value.byteLength))
- for(;;){
-  let i=0;while(i<rxBuf.length&&rxBuf[i]!==205&&rxBuf[i]!==220)i++
-  if(i)rxBuf=rxBuf.slice(i)
-  if(rxBuf.length<3)return
-  const n=rd(rxBuf,1,2)+3;if(n>1024){rxBuf=rxBuf.slice(1);continue}
-  if(rxBuf.length<n)return
-  const f=rxBuf.slice(0,n);rxBuf=rxBuf.slice(n)
-  if(pending&&f[0]===205&&n>=9&&f[3]===pending.mod&&f[5]===pending.cmd)pending.resolve(f.slice(8))
- }
-}
-// A 480-byte FitPro frame fits three 160-byte writes on a 185-byte ATT MTU.
-// Keep the firmware ACK per frame, even when skipping per-write ATT responses.
-async function writeFrame(frame,bulk){
- const fast=bulk && tx.properties.writeWithoutResponse
- for(let offset=0;offset<frame.length;){
-  const part=frame.subarray(offset,offset+(bulk?dataWriteSize:20))
-  try{
-   if(fast||!tx.properties.write)await tx.writeValueWithoutResponse(part)
-   else await tx.writeValueWithResponse(part)
-  }catch(e){
-   // Retry only a rejected size, never replay bytes after an ambiguous link failure.
-   if(part.length<=20||!badLength(e))throw e
-   dataWriteSize=20
-   continue
-  }
-  offset+=part.length
- }
-}
-const badLength=e=>e.name==='InvalidModificationError'||/invalid.*length|too long|exceeds.*size|maximum.*length/i.test(e.message)
-/* One request at a time: thumbnails load in the background between clicks. */
-function call(mod,cmd,p=new Uint8Array(),ms=9000){
- const go=async()=>{
-  if(!tx)throw Error('Disconnected')
-  const frame=join(bytes(205,0,0,mod,1,cmd,0,0),p),v=new DataView(frame.buffer)
-  v.setUint16(1,p.length+5);v.setUint16(6,p.length)
-  let timer;rxBuf=new Uint8Array()
-  const answer=new Promise((resolve,reject)=>{pending={mod:mod===31?32:mod,cmd:mod===31?1:cmd,resolve,reject}})
-  answer.catch(()=>{})
-  try{
-   await writeFrame(frame,mod===31&&cmd===1)
-   timer=setTimeout(()=>pending?.reject(Object.assign(Error('Badge did not reply. Reconnect and check the gallery.'),{timeout:true})),ms)
-   return await answer
-  }finally{clearTimeout(timer);pending=null}
- }
- const r=turn.then(go);turn=r.catch(()=>{});return r
-}
-const request=async(mod,cmd,p)=>{const r=await call(mod,cmd,p);return rd(r,r.length-4,4)}
-// FitPro packed local time. The badge answers with a 0xDC frame that receive() ignores.
-async function setClock(){
- const d=new Date(),v=((d.getFullYear()-2000)<<26|(d.getMonth()+1)<<22|d.getDate()<<17|d.getHours()<<12|d.getMinutes()<<6|d.getSeconds())>>>0
- await writeFrame(join(bytes(205,0,9,18,1,1,0,4),be(v)))
-}
-
-/* ---------- OpenBadge commands (module 0x4F) ---------- */
-const OB={info:1,list:2,del:3,order:4,read:5,get:6,set:7,update:8,bye:9}
-async function ob(cmd,p,ms){
- const r=await call(0x4F,cmd,p,ms)
- if(r[0])throw Object.assign(Error(['','The badge refused that request.','The badge is busy. Try again in a moment.','The gallery changed on the badge. The list is refreshed, so try again.','The badge could not save the change.'][r[0]]||'Badge error '+r[0]),{status:r[0]})
- return r.slice(1)
-}
-const seq=()=>be(info.seq)
-async function readInfo(ms){
- const p=await ob(OB.info,undefined,ms)
- info={api:p[0],charging:p[1],battery:p[2],ok:p[3],count:p[4],max:p[5],mv:rd(p,6,2),uptime:rd(p,8,4),capacity:rd(p,12,4),free:rd(p,16,4),largest:rd(p,20,4),seq:rd(p,24,4),
-  id:[...p.slice(28,34)].map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase(),version:new TextDecoder().decode(p.slice(34))}
- free=info.largest
-}
-async function readList(){
- const p=await ob(OB.list);items=[];info.seq=rd(p,1,4)
- for(let i=0,o=5;i<p[0];i++,o+=11)items.push({len:rd(p,o,4),alloc:rd(p,o+4,2)*4096,kind:p[o+6],key:'t:'+rd(p,o,4)+'-'+rd(p,o+7,4)})
-}
-async function refresh(){
- try{await readInfo(info?9000:2500);await readList();opts=[...(await ob(OB.get)).slice(1)]}
- catch(e){if(!e.timeout||info)throw e
-  info=null;items=[];opts=[];free=await request(32,4)}
- render()
-}
-async function edit(fn){try{await fn()}catch(e){if(e.status===3)await refresh();throw e}await refresh()}
-
-/* ---------- Gallery ---------- */
-const memo=new Map()
-function thumb(key){if(!memo.has(key))try{const s=localStorage.getItem(key);if(s)memo.set(key,s)}catch{}return memo.get(key)}
-function keep(key,jpeg){
- const url='data:image/jpeg;base64,'+btoa(Array.from(jpeg,b=>String.fromCharCode(b)).join(''));memo.set(key,url)
- try{localStorage.setItem(key,url)}catch{try{Object.keys(localStorage).filter(k=>k.startsWith('t:')).forEach(k=>localStorage.removeItem(k))}catch{}}
-}
-async function read(i,off,len){
- const at=info.seq
- for(let tries=0;;tries++)try{return (await ob(OB.read,join(be(at),bytes(i),be(off),bytes(len>>8,len,notify)),2500)).slice(5)}
- catch(e){if(!e.timeout||tries>2)throw e;notify=20}
-}
-async function readRange(i,off,len){const parts=[];for(let n=0;n<len;){while(busy)await sleep(100);if(!ready)throw Error('Disconnected');const p=await read(i,off+n,Math.min(480,len-n));parts.push(p);n+=p.length}return join(...parts)}
-let loading=false
-async function loadThumbs(){
- if(loading||!info)return;loading=true
- try{for(let i;ready&&(i=items.findIndex(t=>!thumb(t.key)&&!t.failed))>=0;){
-  const t=items[i],at=info.seq
-  try{
-   let off=0,len=t.len
-   if(t.kind===1){ // first MJPEG frame of the clip
-    const head=await readRange(i,0,Math.min(480,t.len));let j=0
-    while(j+10<head.length&&!(head[j]===48&&head[j+1]===48&&head[j+2]===100&&(head[j+3]===99||head[j+3]===98)&&head[j+8]===255&&head[j+9]===216))j++
-    if(j+10>=head.length)throw Error('no frame');off=j+8;len=head[j+4]|head[j+5]<<8|head[j+6]<<16
-   }
-   if(len>120000)throw Error('too big')
-   const jpeg=await readRange(i,off,len)
-   if(info.seq===at&&items[i]===t){keep(t.key,jpeg);render()}
-  }catch(e){if(e.status===3)await refresh().catch(()=>{});else t.failed=true}
- }}finally{loading=false}
-}
-function storage(){
- if(!info)return
- const used=info.capacity-info.free,plus=media?sector(media.length):0,pc=n=>100*n/info.capacity+'%',fits=plus<=free
- $('used').style.width=pc(used);$('plus').style.width=pc(Math.min(plus,info.free));$('plus').className=fits?'':'over'
- $('kUsed').textContent='Used '+kib(used);$('kPlus').textContent='This file '+kib(plus);$('kPlus').hidden=!plus
- $('kFree').textContent=(fits&&plus?'Free after sending ':'Free ')+kib(info.free-(fits?plus:0))+' of '+kib(info.capacity)
- $('gap').hidden=!info.free||free>=Math.min(info.free,LIMIT)
- $('gap').textContent=info.count>=info.max?'All '+info.max+' places are used.':'A file must fit in one piece. The biggest free piece is '+kib(free)+'.'
-}
-function render(){
- $('device').textContent=info?'Connected, battery '+info.battery+'%':'Connected, fits files up to '+kib(free)
- $('gallery').hidden=$('settings').hidden=!info;$('before').hidden=!!info;firmware()
- if(!info)return update()
- $('slots').textContent=info.count+' of '+info.max
- $('gHint').textContent=items.length?'Drag to change the order. The badge shows them in this order.':'Nothing here yet. Choose a picture and send it.'
- $('items').replaceChildren(...items.map((t,i)=>{
-  const li=document.createElement('li'),pic=document.createElement('div'),cap=document.createElement('small'),acts=document.createElement('div'),url=thumb(t.key)
-  pic.className='pic';if(url)pic.style.backgroundImage='url('+url+')';else pic.textContent=t.failed?'No preview':'Loading…'
-  cap.textContent=(t.kind===1?'Clip, ':'Picture, ')+kib(t.alloc);acts.className='acts'
-  const b=(text,label,fn,end)=>{const x=document.createElement('button');x.textContent=text;x.ariaLabel=label+' item '+(i+1);x.onclick=fn;if(end)x.dataset.end='1';acts.append(x);return x}
-  b('◀','Move earlier',()=>move(i,i-1),i===0);b('Delete','Delete',()=>confirm('Delete item '+(i+1)+' from the badge?')&&run(async()=>{await edit(()=>ob(OB.del,join(seq(),bytes(i))));say('Deleted.')})).className='del';b('▶','Move later',()=>move(i,i+1),i===items.length-1)
-  li.draggable=true;li.ondragstart=e=>{e.dataTransfer.setData('text/x-badge',i);li.className='drag'};li.ondragend=()=>li.className=''
-  li.ondragover=e=>{if(e.dataTransfer.types.includes('text/x-badge')){e.preventDefault();li.className='over'}};li.ondragleave=()=>li.className=''
-  li.ondrop=e=>{const from=e.dataTransfer.getData('text/x-badge');if(from!==''){e.preventDefault();e.stopPropagation();move(+from,i)}}
-  li.append(pic,cap,acts);return li}))
- $('opts').replaceChildren(...OPTS.flatMap(([name,all],k)=>{
-  if(k===1&&info.api<4)return [] // was the volume of a speaker nothing uses
-  const vals=k===3&&info.api<2?all.slice(1):all // API 1 had no off value
-  const l=document.createElement('label'),s=document.createElement('select');l.textContent=name;s.ariaLabel=name
-  vals.forEach((v,i)=>s.add(new Option(v,i,false,i===opts[k])))
-  s.onchange=()=>run(async()=>{opts=[...(await ob(OB.set,bytes(k,+s.value))).slice(1)];say(name+' set to '+vals[opts[k]]+'.')});l.append(s);return l}))
- const up=info.uptime,facts={Firmware:'OpenBadge '+info.version,Battery:info.battery+'%, '+(info.mv/1000).toFixed(2)+' V','Running for':up<3600?Math.floor(up/60)+' min':up<86400?Math.floor(up/3600)+' h '+Math.floor(up/60%60)+' min':Math.floor(up/86400)+' d '+Math.floor(up/3600%24)+' h'}
- $('about').replaceChildren(...Object.entries(facts).map(([k,v])=>{const d=document.createElement('div'),t=document.createElement('dt'),x=document.createElement('dd');t.textContent=k;x.textContent=v;d.append(t,x);return d}))
- update();loadThumbs()
-}
-const OPTS=[['Brightness',['10%','30%','50%','70%','85%','100%']],['Bluetooth off when unused',['Never','After 10 minutes','After 30 minutes']],['Screen off after',['Never','20 seconds','1 minute','5 minutes']],['Slideshow',['Off','3 seconds','5 seconds','10 seconds','30 seconds','1 minute','5 minutes']],['Auto-lock touch',['Off','After 10 seconds']]]
-function move(from,to){if(from===to||to<0||to>=items.length)return
- run(async()=>{const o=items.map((_,i)=>i);o.splice(to,0,...o.splice(from,1));await edit(()=>ob(OB.order,join(seq(),bytes(...o))));say('Order saved.')})}
-
-/* ---------- Connect and send ---------- */
-function offline(){ready=false;tx=null;pending?.reject(Error('Disconnected'));info=null;items=[];$('gallery').hidden=$('settings').hidden=true;$('before').hidden=false;$('about').replaceChildren();$('device').textContent='Not connected';$('connect').textContent='Connect badge';firmware();update()}
-const choose=names=>{if(!navigator.bluetooth)throw Error('Web Bluetooth unavailable. Open this page in Chrome or Edge.');return navigator.bluetooth.requestDevice({filters:names.map(namePrefix=>({namePrefix})),optionalServices:[uuid(1),RCSP]})}
-$('connect').onclick=()=>run(async()=>{
- if(ready){const d=dev,over=new Promise(r=>d.addEventListener?.('gattserverdisconnected',r,{once:true}))
-  // Some systems keep the link open after the page lets go, which hides the badge from everything else. Ask it to hang up.
-  if(info?.api>=3)try{await ob(OB.bye,bytes(0x55),1500);await Promise.race([over,sleep(700)])}catch{}
-  d.gatt.disconnect();offline();say('Disconnected.');return}
- const chosen=dev=await choose(['LJ733','BG02','EC-BADGE'])
- dev.ongattserverdisconnected=()=>{if(dev===chosen&&ready)offline()}
- try{say('Connecting…');const gatt=await dev.gatt.connect()
- let service;try{service=await gatt.getPrimaryService(uuid(1))}catch(e){if(e.name!=='NotFoundError')throw e
-  dev.gatt.disconnect();stage='waiting';throw Error('This badge is part-way through an update. Use “Continue update” below.')}
- dataWriteSize=notify=160
- tx=await service.getCharacteristic(uuid(2));const rx=await service.getCharacteristic(uuid(3))
- rx.oncharacteristicvaluechanged=receive;await rx.startNotifications();ready=true;await setClock();await refresh()
- $('connect').textContent='Disconnect';say(info?.api>=4?'Connected.':'Connected. Unplug the charger before sending.')
- }catch(e){dev.gatt.disconnect();offline();throw e}
-})
-setInterval(async()=>{if(!ready||busy||!info||document.hidden||document.activeElement?.tagName==='SELECT')return
- const was=info.seq;try{await readInfo();if(busy||!ready)return;if(info.seq!==was)await readList();render()}catch{}},15000)
-function check(code,want){if(code!==want)throw Error(({1:'Transfer refused. Check storage on the badge.',4:'Unplug the charger and retry.',5:'No free slot or contiguous space. Delete something first.'})[code]||'Unexpected status '+code)}
-async function upload(){
- let data=join(be(media.length),media)
- check(await request(31,2,join(be(5538),bytes(kind,8,0,0,0),be(data.length),be(0))),1000)
- const t0=Date.now()
- for(let i=0,s=1;i<data.length;i+=466,s++){
- let p=join(be(s).slice(2),data.slice(i,i+466)),ack
- for(let r=0;r<4;r++){ack=await request(31,1,join(p,be(sum(p))));if(ack!==999+s)break}
- check(ack,1000+s);$('bar').value=Math.min(.99,(i+466)/data.length)
- const ms=Date.now()-t0,left=ms/(i+466)*(data.length-i-466)/1000;if(ms>3000&&s%10===0&&left>0)say('Sending… About '+(left<60?Math.ceil(left/5)*5+' seconds':Math.ceil(left/60)+(left>60&&Math.ceil(left/60)>1?' minutes':' minute'))+' left. Keep this tab open.')
- }
- check(await request(31,3,be(sum(data))),2)
-}
-$('send').onclick=()=>run(async()=>{say('Sending… Keep this tab open.');$('bar').value=0
- await upload();$('bar').value=1;keep('t:'+media.length+'-'+crc32(media.slice(-64)),cover);say('Saved to the badge.')
- try{await sleep(150);await refresh()}catch{offline();dev.gatt.disconnect();say('Saved. Reconnect to refresh storage.')}})
-
-/* ---------- Firmware update (JieLi RCSP on service AE00) ----------
- * Two passes. The running firmware first receives a small loader and restarts
- * into it; the loader then receives the firmware. The loader has a different
- * address, so the browser needs a second click to pick it. */
-const hex=s=>Uint8Array.from(s.match(/../g),h=>parseInt(h,16))
-const SB=hex('012de293be4515ae780387a4b838cf3f08670994eb26a86bbd18341bbbbf72f74035489c512f3b55e3c09fd8d3f38db1ffa73edc8677d7a611fbf4ba92916483f133efda2cb5b22b88d199cb8c841d14819771ca5fa38b573c82c4525c1ce8a004b4854af61354b6df0c1a8edee039fc209b244ea9989eabf260d06ceafac7d900d41f6e43bcec5389fe7a5d49c932c2f99af86d16db599644e9cde646428f0ac1ccb965b0d2c6ac1e4162292e0e7450025ac3257b8a2a5bf0060d476f709d7e10ce1227d54c4fd679306836757de4ed806a9037a25e76aac57f3dafa5e51961fd4d7cb70beead4b22f5e7732321c805e166ddb3586963560fa1319517073a28'),IB=new Uint8Array(256),K1=hex('06775f87918dd423005df1d8cf0c142b0191ed460f5d290aafc67947bac805bac38c0e299c5d586474d0e9716ba6b7be99e6f332b0e9f02cf45e03fcec30748e762fdf51d5467b481e81ff2d68f9da89f0cb4934e01169e21d4a7bb620fcf35230908053ae9415af514e2251b7ec41109ed0c70f4b3793233268a0969a728bdd7d0aa3c79193e2a0d01979efd6bfff07aa1c9527e1821d7d5f2774dbde4dbb51785635ca0daebbd63b63f5dac334a7d7abaa3928708eb2a7a6ad856782d7508c1474483696bb1bbd86e420b67d4e71544b57e94a28f7bb0d53053638db19a6607d9fa7857a3244ba28e6dfb065d850c21b5cd661260ec02157ea1bf2bc3f4f72524c0e10413444e42dc594a4a12934c0'),K2=hex('ef923e46442a69a0e9422e997cb381aeda88e3dcf4021559d7a87facf73421567b3cbb50c1bdd29d8300155ac6879c38164b2c5babbcbaa576b752d7f35747c5a1f9282973953e54e9fcd665a1978c773f1508285330c939f0003d80148a63b2828627e79f97c74d075c70f824673cdb4e0d649663cd88d1a2daddfa764ae17166efe0883e3a4f23640294ce95729c9cd2fe9b8c1eee3919ae006bd17432603d878661b3688fa050021ba587ea5907512d03880377b585de642aeaa0abd22356dfef1f6ecf59cdab720feaff55ecc0171e0dab141c852b6dad5480f7cf8cc5c033adf52ce7ad3f859a38d557f9c953748bce13c502e616b5ea9a588f4357e567e63529ef00e7e179aaae79e162d6db2d'),MX=hex('02020101100802010402040201010404010101010804020102010402010102020101040402010402040210080202010101010202020102010402080401010101040402010402040210080101010102020202020102010402080401010101010101010402040210080201020204040101010102010402080402010101020201010201100801010202010104040402040202010804010101010101020204020201040204020404010102020101100802010201040202020101010101010804020104020202010104040101040202011008040201010101020201010201020108041008010102020101040402010402040208040101010101010202020102010402'),MASK=0x9999,KEY=hex('112233332211')
-SB.forEach((v,i)=>IB[v]=i)
-function cipher(input){
- const mix=(s,k,xorBit)=>s.map((v,i)=>(MASK>>i&1)===xorBit?v^k[i]:v+k[i])
- const block=(s,ek,mode)=>{
-  const first=s.slice(),round=n=>{s=mix(s,ek.subarray(n,n+16),1);s=s.map((v,i)=>(0x9999>>i&1)?SB[v]:IB[v]);s=mix(s,ek.subarray(n+16,n+32),0)}
-  round(0)
-  for(let r=1;r<9;r++){
-   const t=new Uint8Array(16);for(let i=0;i<16;i++)for(let j=0;j<16;j++)t[j]+=s[i]*MX[i*16+j];s=t
-   if(r===8)return mix(s,ek.subarray(256,272),1)
-   if(mode&&r===2)s=mix(s,first,1)
-   round(r*32)
-  }}
- const a=block(input.slice(),K1,0).map((v,i)=>KEY[i%6]+(v^input[i]))
- return block(a,K2,1)
-}
-const same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]), PASS=bytes(2,112,97,115,115)
-let stage='',bundle=null,otaWrite=160
-const fwSay=s=>$('fwMsg').textContent=s
-const E2={1:'The badge battery is too low. Charge it first.',2:'The badge does not accept this file.',3:'The badge already has this version.',6:'An update is already running. Restart the badge.',7:'Another device is connected to the badge.'}
-const E6={1:'verification failed',2:'update failed',3:'wrong key',4:'bad file',5:'loader mismatch',6:'length error',7:'flash error',8:'timed out'}
-async function link(d){
- const items=[],waiters=[];let buf=null,sn=0,gone=false
- const push=x=>{const w=waiters.shift();w?w.ok(x):items.push(x)}
- const next=ms=>items.length?Promise.resolve(items.shift()):gone?Promise.reject(Error('The badge disconnected.')):new Promise((ok,no)=>{const w={ok:x=>{clearTimeout(t);ok(x)},no:e=>{clearTimeout(t);no(e)}},t=setTimeout(()=>{waiters.splice(waiters.indexOf(w),1);no(Object.assign(Error('The badge stopped replying.'),{timeout:true}))},ms);waiters.push(w)})
- d.ongattserverdisconnected=()=>{gone=true;waiters.splice(0).forEach(w=>w.no(Error('The badge disconnected.')))}
- const s=await (await d.gatt.connect()).getPrimaryService(RCSP),out=await s.getCharacteristic(0xAE01),inp=await s.getCharacteristic(0xAE02)
- inp.oncharacteristicvaluechanged=e=>{
-  const v=e.target.value,p=new Uint8Array(v.buffer.slice(v.byteOffset,v.byteOffset+v.byteLength))
-  if(!buf)return push(p)
-  buf=join(buf,p)
-  for(;;){
-   let i=0;while(i<buf.length&&!(buf[i]===0xFE&&(i+1>=buf.length||buf[i+1]===0xDC)&&(i+2>=buf.length||buf[i+2]===0xBA)))i++
-   buf=buf.slice(i);if(buf.length<8)return
-   const n=rd(buf,5,2)+8;if(n>4096||buf.length>=n&&buf[n-1]!==0xEF){buf=buf.slice(1);continue}
-   if(buf.length<n)return
-   const cmd=!!(buf[3]&0x80),b=buf.slice(7,n-1);push({cmd,op:buf[4],sn:b[cmd?0:1]||0,status:cmd?0:b[0],p:b.slice(cmd?1:2)});buf=buf.slice(n)
-  }}
- await inp.startNotifications()
- const write=async p=>{for(let i=0;i<p.length;){const part=p.slice(i,i+otaWrite);try{await out.writeValueWithoutResponse(part)}catch(e){if(otaWrite<=20||!badLength(e))throw e;otaWrite=20;continue}i+=part.length}}
- const frame=(flag,op,...b)=>{const p=join(...b);return write(join(bytes(0xFE,0xDC,0xBA,flag,op,p.length>>8,p.length),p,bytes(0xEF)))}
- const answer=(f,p=bytes())=>frame(0,f.op,bytes(0,f.sn),p)
- const cmd=async(op,p=bytes(),ms=8000)=>{const id=sn++&255;await frame(0xC0,op,bytes(id),p);for(const end=Date.now()+ms;;){const f=await next(Math.max(1,end-Date.now()));if(!f.cmd&&f.op===op){if(f.status)throw Error('The badge refused step '+op.toString(16)+' ('+f.status+').');return f.p}}}
- // Login: each side proves it knows the cipher.
- const mine=crypto.getRandomValues(new Uint8Array(16));await write(join(bytes(0),mine))
- let r=await next(6000);if(r[0]!==1||!same(r.slice(1),cipher(mine)))throw Error('Badge login failed.')
- await write(PASS);r=await next(6000);if(r[0]!==0||r.length!==17)throw Error('Badge login failed.')
- await write(join(bytes(1),cipher(r.slice(1))));if(!same(await next(6000),PASS))throw Error('Badge login failed.')
- buf=bytes()
- // Attribute 9 says whether this is the loader (1) or the normal firmware (0).
- const t=await cmd(3,bytes(255,255,255,255,0));let loader
- for(let i=0;i+2<=t.length&&t[i];i+=1+t[i])if(t[i+1]===9)loader=t[i+2]
- if(loader!==0&&loader!==1)throw Error('Could not tell which mode the badge is in. Nothing was changed.')
- const serve=async(file,progress)=>{
-  await frame(0xC0,0xE3,bytes(sn++&255));let high=0
-  for(;;){
-   let f;try{f=await next(15000)}catch(e){if(!e.timeout)throw e;return (await cmd(0xE6))[0]}
-   if(f.cmd&&f.op===0xE5){const off=rd(f.p,0,4),n=rd(f.p,4,2)
-    if(!off&&!n){await answer(f);return (await cmd(0xE6))[0]}
-    await answer(f,file.slice(off,off+n));high=Math.max(high,off+n);progress(Math.min(1,high/file.length))}
-   else if(f.cmd&&f.op===0xE8)await answer(f)
-   else if(!f.cmd&&f.op===0xE6)return f.p[0]
-  }}
- return {cmd,loader,serve,gone:()=>gone||!d.gatt.connected}
-}
-async function firstPass(l,file){
- const at=await l.cmd(0xE1),off=rd(at,0,4),len=rd(at,4,2)
- if(off+len>file.length)throw Error('Wrong update file. Nothing was changed.')
- const can=(await l.cmd(0xE2,off||len?file.slice(off,off+len):bytes(0)))[0]
- if(can)throw Error(E2[can]||'The badge refused the update ('+can+').')
- const r=await l.serve(file,p=>$('fwBar').value=p*.1)
- if(r!==0x80)throw Error('Update stopped: '+(E6[r]||'code '+r)+'. The badge still has its old firmware.')
- // The badge restarts by itself. Dropping the link here would leave it half-way.
- try{await l.cmd(0x0B,bytes(0,1),6000)}catch{}
- for(let i=0;i<40&&!l.gone();i++)await sleep(500)
-}
-async function secondPass(l,file){
- const r=await l.serve(file,p=>$('fwBar').value=.1+p*.9)
- if(r)throw Error('Update stopped: '+(E6[r]||'code '+r)+'. Click “Continue update” to try again.')
- try{await l.cmd(0xE7,bytes(0),3000)}catch{}
-}
-async function image(){
- const r=await fetch(bundle.file,{cache:'no-store'});if(!r.ok)throw Error('Could not load the firmware file.')
- const f=await r.arrayBuffer(),h=new Uint8Array(await crypto.subtle.digest('SHA-256',f))
- if(!same(h,hex(bundle.sha256)))throw Error('The firmware file is damaged. Nothing was changed.')
- return new Uint8Array(f)
-}
-function firmware(){
- $('firmware').hidden=!bundle||!(ready||stage);$('under').hidden=!info&&$('firmware').hidden;if(!bundle)return
- const now=info?.version
- $('fw').textContent=stage?'Continue update':now===bundle.version?'Install '+bundle.version+' again':'Update to '+bundle.version
- $('fw').className=!stage&&now===bundle.version?'dim':''
- $('fwText').textContent=stage?'Click “Continue update” and pick EC-BADGE. Keep this tab open and the badge close.'
-  :(now?'The badge runs '+now+'. ':'The badge runs older firmware without gallery control. ')+'Version '+bundle.version+' is available here. The update takes a few minutes and keeps your pictures. Keep this tab open, and do not let the badge run flat.'
-}
-async function work(d,file){
- for(let tries=0;;tries++){let l
-  try{fwSay('Connecting…');l=await link(d)}catch(e){if(tries>3||e.name==='SecurityError')throw e;await sleep(2500);continue}
-  try{
-   $('fwBar').hidden=false
-   if(l.loader){fwSay('Installing… Do not close this tab.');await secondPass(l,file);stage='';$('fwBar').value=1;fwSay('Updated. The badge is restarting. Connect again in a few seconds.')}
-   else{fwSay('Preparing the badge…');await firstPass(l,file);stage='waiting';fwSay('Step 1 of 2 done. Click “Continue update” and pick EC-BADGE again.')}
-  }catch(e){otaWrite=20;throw e}finally{firmware();if(l.gone&&!l.gone()&&!stage)d.gatt.disconnect()}
-  return
- }
-}
-$('fw').onclick=()=>run(async()=>{
- if(stage){const d=await choose(['EC-BADGE']);await work(d,await image());return}
- if(info?.charging)throw Error('Unplug the charger first.')
- if(info&&info.battery<30)throw Error('Charge the badge to at least 30% first. It is at '+info.battery+'%.')
- if(!confirm('Update the badge to '+bundle.version+'?\n\nIf it is interrupted, the badge waits in update mode until you continue.'))return
- const file=await image(),d=dev
- if(!info){stage='waiting';d.gatt.disconnect();offline();fwSay('On the badge, open Update. Then click “Continue update”.');return}
- stage='waiting'
- try{await ob(OB.update,bytes(0x55),3000)}catch(e){if(e.status){stage='';throw e}}
- for(let i=0;i<10&&d.gatt.connected;i++)await sleep(300)
- d.gatt.disconnect();offline();fwSay('The badge is switching to update mode…');await sleep(2500)
- await work(d,file)
-},e=>{fwSay(e);firmware()})
-fetch('firmware.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j?.version&&/^[0-9a-f]{64}$/.test(j.sha256)&&/^[\w.-]+$/.test(j.file)){bundle=j;firmware()}}).catch(()=>{})
-if(!navigator.bluetooth)say('This browser cannot reach the badge. Open this page in Chrome or Edge.')
-</script></html>
+<script src="link.js?v=24"></script>
+<script src="media.js?v=24"></script>
+<script src="gallery.js?v=24"></script>
+<script src="update.js?v=24"></script>
+<script src="app.js?v=24"></script>
+</body>
+</html>

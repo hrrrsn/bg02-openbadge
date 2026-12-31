@@ -7,6 +7,7 @@
 static u8  tf_frame[5120];
 static u32 tf_buffered;
 static u8  tf_reply[520];
+_Static_assert(sizeof(tf_reply) >= 8 + 6 + OB_MAX_ITEMS * 11, "the gallery list must fit");
 static u16 tf_ccc;
 static u32 tf_expected, tf_used, tf_seq, tf_status, tf_kind, tf_pending, tf_retries;
 static u32 tf_write_base, tf_write_alloc, tf_erased, tf_running_sum;

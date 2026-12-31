@@ -17,7 +17,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#define OB_VERSION        "v1.0.21"
+#define OB_VERSION        "v1.0.22"
 #define OB_SECTOR       4096UL
 #define OB_DIR_ADDR_A   0x1A4000UL
 #define OB_DIR_ADDR_B   0x1A5000UL
@@ -26,10 +26,8 @@
 /* Former MODE partition. The factory UI used it; this firmware does not. */
 #define OB_EXT_BASE     0x104000UL
 #define OB_EXT_END      0x18D000UL
-#define OB_MAX_ITEMS    24
-#define OB_DIR_MAGIC    0x4F424431UL  /* "OBD1" — A/B atomic dir with seq + CRC32 */
-#define OB_OLD_MAGIC    0x544F4E5AUL  /* "TONZ" — same layout with 6 item slots */
-#define OB_OLD_ITEMS    6
+#define OB_MAX_ITEMS    32
+#define OB_DIR_MAGIC    0x4F424432UL  /* "OBD2" — A/B atomic dir with seq + CRC32 */
 #define OB_IOCTL_ERASE  200           /* IOCTL_ERASE_SECTOR */
 #define OB_UART_TX_HDL  0x0042        /* 7E400003 NOTIFY value handle */
 #define OB_DBG_TX_HDL   0x0048        /* 7E400005 BLE Debug Console handle */

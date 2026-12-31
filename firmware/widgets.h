@@ -132,7 +132,7 @@ static void ob_notice(lv_obj_t *scr, u32 col, const char *sym, const char *ttl, 
 static void ob_update_notice(lv_obj_t *scr, u8 running)
 {
     if (running) { ob_notice(scr, 0x4ADE80, LV_SYMBOL_DOWNLOAD, "Updating", "Keep the badge close.\nIt restarts when done,\nin about 4 minutes.", NULL); }
-    else { ob_notice(scr, 0x38BDF8, LV_SYMBOL_DOWNLOAD, "Ready to update", "Send the new firmware\nfrom Badge Studio", "Cancel"); }
+    else { ob_notice(scr, 0x38BDF8, LV_SYMBOL_DOWNLOAD, "Ready to update", "Send the new firmware\nfrom OpenBadge Studio", "Cancel"); }
 }
 
 static void ob_ui_build(void)
