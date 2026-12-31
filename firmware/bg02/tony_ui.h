@@ -71,7 +71,7 @@ static u8 g_tony_lock_manual = 0;    /* locked by the user: stays locked across 
 static u8 g_tlock_holding = 0;
 static u32 g_tlock_hide_ms = 0;
 
-extern volatile u16 g_badge_home_hold_ms;
+extern volatile u16 g_badge_home_hold_ms, g_badge_power_hold_ms;
 
 static u32 tony_sleep_timeout_ms(void)
 {
@@ -252,6 +252,59 @@ static void tony_lock_card_set(u32 col, const char *ttl, const char *sub, int bw
     lv_obj_clear_flag(g_tlock_body, LV_OBJ_FLAG_HIDDEN);
 }
 
+/* The same band without the padlock, for other messages. */
+static void tony_band_set(u32 col, const char *ttl, const char *sub, int bw, u32 hide_delay_ms)
+{
+    tony_lock_card_set(col, ttl, sub, bw, hide_delay_ms);
+    lv_obj_add_flag(g_tlock_shackle, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(g_tlock_body, LV_OBJ_FLAG_HIDDEN);
+}
+
+/* Hold Power: 3, 2, 1, off. Letting go cancels. Returns 1 while it owns the screen. */
+#define TONY_POWER_HOLD_MS 3400UL
+static void tony_pwr_off_cb(lv_event_t *e);
+static void tony_lock_card_hide(u8 redraw);
+static void tony_lock_show_hint(void);
+static int tony_power_hold(void)
+{
+    static u8 st, shown;                 /* 1 = counting, 2 = done or refused, until let go */
+    u16 held = g_badge_power_hold_ms;
+    if (!held) {
+        if (st == 1) { tony_lock_card_hide(1); }
+        st = 0;
+        return 0;
+    }
+    if (held < 400 || st == 2) { return st == 2; }
+    if (!st) {
+        if (g_tony_rx_active) { return 0; }
+        if (g_tpage != TONY_PAGE_GALLERY) { tony_show_gallery(); }
+        shown = 0;
+        if (g_tony_touch_locked) { st = 2; tony_lock_show_hint(); return 0; }
+        if (get_charge_online_flag()) {
+            st = 2;
+            tony_band_set(0x38BDF8, LV_SYMBOL_CHARGE "  Charging", "Unplug to power off", 0, 2500UL);
+            return 0;
+        }
+        st = 1;
+    }
+    if (held >= TONY_POWER_HOLD_MS) {
+        st = 2;
+        tony_band_set(0xF87171, LV_SYMBOL_POWER "  Powering off", "Let go", 136, 0);
+        tony_pwr_off_cb(NULL);           /* the main loop waits for the key to come up */
+        return 1;
+    }
+    u8 left = (u8)((TONY_POWER_HOLD_MS - held + 999UL) / 1000UL);
+    if (left > 3) { left = 3; }
+    if (left != shown) {
+        char t[28];
+        shown = left;
+        snprintf(t, sizeof(t), LV_SYMBOL_POWER "  Power off in %u", (unsigned)left);
+        tony_band_set(0xF87171, t, "Let go to cancel", 0, 0);
+    }
+    lv_obj_set_width(g_tbar_lock, (int)((held - 400UL) * 136UL / (TONY_POWER_HOLD_MS - 400UL)));
+    return 1;
+}
+
 /* Charge level on the picture while the badge is plugged in. */
 static void tony_charge_pill(void)
 {
@@ -280,9 +333,7 @@ static void tony_battery_notice(void)
     told = lvl;
     char sub[24];
     snprintf(sub, sizeof(sub), lvl == 2 ? "%u%%, charge now" : "%u%% left", (unsigned)pct);
-    tony_lock_card_set(lvl == 2 ? 0xF87171 : 0xFACC15, LV_SYMBOL_BATTERY_1 "  Low battery", sub, 0, 4000UL);
-    lv_obj_add_flag(g_tlock_shackle, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_add_flag(g_tlock_body, LV_OBJ_FLAG_HIDDEN);
+    tony_band_set(lvl == 2 ? 0xF87171 : 0xFACC15, LV_SYMBOL_BATTERY_1 "  Low battery", sub, 0, 4000UL);
 }
 
 static void tony_lock_card_hide(u8 redraw)
@@ -803,6 +854,7 @@ static void tony_set_br_cb(lv_event_t *e)
     tony_setting_cycle(OB_BRIGHT);
     tony_refresh_shade();
 }
+static void tony_pwr_sleep_cb(lv_event_t *e)   { if (e && !tony_page_ready()) { return; } g_tony_dbg_cmd = 9; } /* the main loop does it */
 static void tony_pwr_restart_cb(lv_event_t *e) { if (e && !tony_page_ready()) { return; } ble_off(); tony_settings_flush(); cpu_reset(); }
 static void tony_pwr_off_cb(lv_event_t *e)
 {
@@ -910,6 +962,8 @@ static void tony_ui_timer_cb(lv_timer_t *t)
         }
     }
 
+
+    if (tony_power_hold()) { return; }
 
     /* Keep live BLE connection & battery indicators fresh while Shade/Settings is open */
     if (g_tpage == TONY_PAGE_SHADE || g_tpage == TONY_PAGE_SETTINGS || g_tpage == TONY_PAGE_ABOUT) {
@@ -1215,10 +1269,11 @@ static void tony_ui_build(void)
     lv_obj_t *ph = lv_label_create(g_tscr_pwr);
     lv_obj_set_style_text_color(ph, lv_color_white(), 0);
     lv_label_set_text(ph, "Power");
-    lv_obj_align(ph, LV_ALIGN_TOP_MID, 0, 32);
-    tony_mk_pill(g_tscr_pwr, 72,  144, 36, 0xF59E0B, "Restart",   tony_pwr_restart_cb, NULL);
-    tony_mk_pill(g_tscr_pwr, 120, 144, 36, 0xEF4444, "Power Off", tony_pwr_off_cb, NULL);
-    tony_mk_pill(g_tscr_pwr, 172, 116, 30, 0x334155, "Cancel",    tony_go_back_cb, NULL);
+    lv_obj_align(ph, LV_ALIGN_TOP_MID, 0, 24);
+    tony_mk_pill(g_tscr_pwr, 50,  144, 34, 0x0EA5E9, "Sleep",     tony_pwr_sleep_cb, NULL);
+    tony_mk_pill(g_tscr_pwr, 92,  144, 34, 0xF59E0B, "Restart",   tony_pwr_restart_cb, NULL);
+    tony_mk_pill(g_tscr_pwr, 134, 144, 34, 0xEF4444, "Power Off", tony_pwr_off_cb, NULL);
+    tony_mk_pill(g_tscr_pwr, 180, 104, 30, 0x334155, "Cancel",    tony_go_back_cb, NULL);
 
     lv_obj_add_event_cb(g_tscr_pwr,   tony_back_gesture_cb, LV_EVENT_GESTURE, NULL);
 

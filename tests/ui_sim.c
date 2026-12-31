@@ -48,7 +48,7 @@ static int releases; static int clock_unlock(const char *n) { releases++; return
 static const u8 g_bright_pct[6] = { 10, 30, 50, 70, 85, 100 };
 static u8 g_bright_idx = 2, photo_clock_released, photo_dimmed;
 static volatile u8 g_on_update_scr, g_charge_active, g_warn_active, g_badge_locked, g_badge_update_active, g_badge_idle_slow;
-volatile u8 g_ble_want_on = 1; volatile u16 g_badge_home_hold_ms;
+volatile u8 g_ble_want_on = 1; volatile u16 g_badge_home_hold_ms, g_badge_power_hold_ms;
 static void photo_resume(void) { photo_clock_released = 0; if (photo_dimmed) { photo_dimmed = 0; lcd_drv_backlight_ctrl(g_bright_pct[g_bright_idx]); } }
 static int warns; static void badge_warn_show(const char *t) { warns++; }
 static int badge_ble_battery_gate(void) { return 0; }
@@ -134,7 +134,14 @@ int main(int argc, char **argv)
     tony_touch_lock(); at = g_tgallery_idx; run(5600); CHECK(g_tony_touch_locked && g_tgallery_idx != at && tony_gallery_owns_panel()); tony_touch_unlock(); run(1000);
     tap(120, 120); CHECK(g_tpage == TONY_PAGE_SHADE); at = g_tgallery_idx; run(7000); CHECK(g_tgallery_idx == at); tony_show_gallery(); run(5600); CHECK(g_tgallery_idx != at);
     p[0] = OB_SLIDE; p[1] = 0; CHECK(!cmd(OB_SET, p, 2)); at = g_tgallery_idx; run(9000); CHECK(g_tgallery_idx == at && cfg[1 + OB_SLIDE] == 0); tony_media_select(0); tony_show_gallery();
-    tap(120, 120); tap(152, 207); CHECK(g_tpage == TONY_PAGE_POWER); shot("16-power"); tap(120, 187); CHECK(g_tpage == TONY_PAGE_SHADE); tony_show_gallery(); run(300);
+    tap(120, 120); tap(152, 207); CHECK(g_tpage == TONY_PAGE_POWER); shot("16-power"); tap(120, 67); CHECK(g_tony_dbg_cmd == 9); g_tony_dbg_cmd = 0; tap(120, 195); CHECK(g_tpage == TONY_PAGE_SHADE); tony_show_gallery(); run(300);
+    /* Hold Power: a countdown from any page, cancelled by letting go. */
+#define HOLD(ms) for (int h = 0; h <= (ms); h += 20) { g_badge_power_hold_ms = h ? h : 1; run(20); }
+    power_off = 0; HOLD(300); CHECK(tony_gallery_owns_panel()); g_badge_power_hold_ms = 0; run(100);
+    tony_show_page(TONY_PAGE_SETTINGS); run(300); HOLD(1000); CHECK(g_tpage == TONY_PAGE_GALLERY && !tony_gallery_owns_panel()); shot("30-hold-power"); HOLD(3300); CHECK(!power_off); shot("31-hold-power-1"); g_badge_power_hold_ms = 0; run(100); CHECK(!power_off && tony_gallery_owns_panel());
+    HOLD(5000); CHECK(power_off == 1); shot("32-powering-off"); g_badge_power_hold_ms = 0; run(100); tony_show_gallery();
+    charging = 1; run(100); HOLD(5000); CHECK(power_off == 1); g_badge_power_hold_ms = 0; charging = 0; run(3000); CHECK(tony_gallery_owns_panel());
+    tony_touch_lock(); run(2000); HOLD(5000); CHECK(power_off == 1 && g_tony_touch_locked); g_badge_power_hold_ms = 0; tony_touch_unlock(); run(1500); CHECK(tony_gallery_owns_panel()); power_off = 0;
     /* Bluetooth: the button changes it, the choice is saved, and it comes back the same. */
     tap(120, 120); tap(71, 122); CHECK(!g_ble_want_on && g_tony_ble_req == 1); run(600); shot("09-bluetooth-off"); run(2500); CHECK(cfg[6] == 1);
     ob_ble_off = 0; g_ble_want_on = 1; ble_ons = ble_offs = 0; CHECK(ob_settings_load() && ob_ble_off); tony_ble_restore(); CHECK(!g_ble_want_on && ble_offs == 1 && !ble_ons);
