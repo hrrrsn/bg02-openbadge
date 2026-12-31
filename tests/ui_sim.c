@@ -29,8 +29,9 @@ static void ble_op_att_send_data(u16 h, u8 *d, u16 n, int op) { if (h == 0x42 &&
 int tzflash_read(void *b, u32 n, u32 a) { memcpy(b, fl + a, n); return n; }
 int tzflash_write(const void *b, u32 n, u32 a) { memcpy(fl + a, b, n); return n; }
 int tzflash_ioctl(u32 c, u32 a) { memset(fl + a, 255, 4096); return 0; }
-int syscfg_read(u16 i, void *b, u16 n) { if (n > ncfg) return 0; memcpy(b, cfg, n); return n; }
-int syscfg_write(u16 i, const void *b, u16 n) { memcpy(cfg, b, n); return ncfg = n; }
+static u8 btl[600]; static int nbt;
+int syscfg_read(u16 i, void *b, u16 n) { if (i == 49) { if (n > nbt) return 0; memcpy(b, btl, n); return n; } if (n > ncfg) return 0; memcpy(b, cfg, n); return n; }
+int syscfg_write(u16 i, const void *b, u16 n) { if (i == 49) { memcpy(btl, b, n); return nbt = n; } memcpy(cfg, b, n); return ncfg = n; }
 void wdt_clear(void) {} u8 get_charge_online_flag(void) { return charging; } u8 get_vbat_percent(void) { return pct; }
 u16 get_vbat_value(void) { return 3987; } u8 bt_rcsp_ble_conn_num(void) { return conn; }
 static u8 full; u8 get_charge_full_flag(void) { return full; }
@@ -55,7 +56,9 @@ static int badge_ble_battery_gate(void) { return 0; }
 static int ble_offs, ble_ons; static void ble_on(void) { ble_ons++; } static void ble_off(void) { ble_offs++; g_ble_want_on = 0; }
 static void update_open_cb(lv_event_t *e) { update_open++; }
 static void bg02_request_power_off(void) { power_off++; }
+static void badge_lock_enter(void) { g_badge_locked = 1; } static void badge_lock_wake(void);
 #include "tony_ui.h"
+static void badge_lock_wake(void) { g_badge_locked = 0; lv_disp_trig_activity(NULL); tony_show_gallery(); }
 
 #define CHECK(x) do { if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); exit(1); } } while (0)
 static int tx, ty, touching;
@@ -177,6 +180,18 @@ int main(int argc, char **argv)
     tony_update_notice(upd, 1); run(300); shot("19-updating"); tap(120, 200); CHECK(!g_badge_btn_ev);
     lv_obj_t *warn = lv_obj_create(NULL); tony_notice(warn, 0xFACC15, LV_SYMBOL_WARNING, "Battery too low", "Charge the badge first,\nthen try again.", NULL); lv_scr_load(warn); run(300); shot("20-battery");
     g_on_update_scr = 0; tony_show_gallery(); run(100); CHECK(tony_gallery_owns_panel()); lv_obj_del(upd); lv_obj_del(warn);
+    /* Battery test: waits for a charge and an unplug, then turns by the hour. */
+#define SECS(k) for (int q = 0; q < (k); q++) { run(1000); tony_batt_test_tick(); }
+    { ob_set[OB_SLIDE] = 1; ob_set[OB_SLEEP] = 1; tony_setting_apply(); SECS(2); CHECK(!ob_bt.state); tony_dbg_rx((u8 *)"batt arm", 8); SECS(30); CHECK(ob_bt.state == BT_ARMED);
+      charging = 1; SECS(30); charging = 0; SECS(3); CHECK(ob_bt_running() && g_tony_dir.items[g_tgallery_idx].kind == 2 && !tony_slideshow_running() && !tony_sleep_timeout_ms());
+      SECS(3500); CHECK(ob_bt.n == 11 && !g_badge_locked && g_tony_dir.items[g_tgallery_idx].kind == 2); SECS(200); CHECK(ob_bt.n == 12 && g_tony_dir.items[g_tgallery_idx].kind == 1);
+      tony_show_page(TONY_PAGE_SHADE); lv_disp_trig_activity(NULL); SECS(10); CHECK(g_tpage == TONY_PAGE_SHADE); SECS(30); CHECK(g_tpage == TONY_PAGE_GALLERY);
+      SECS(3600); CHECK(ob_bt.n == 24 && g_badge_locked); badge_lock_wake(); SECS(10); CHECK(!g_badge_locked); SECS(30); CHECK(g_badge_locked); SECS(3600); CHECK(ob_bt.n == 36 && !g_badge_locked && g_tony_dir.items[g_tgallery_idx].kind == 2);
+      for (int i = 0; i < 36; i++) CHECK(ob_bt.rec[i] == ((i / 12) << 13 | 3987)); CHECK(!memcmp(btl, &ob_bt, sizeof ob_bt));
+      tony_dbg_rx((u8 *)"batt 1", 6); run(300); tony_dbg_snap_tick(); { char t[200] = {0}; tony_dbg_read(0, t, sizeof t); puts(t); CHECK(!strncmp(t, "BATT 3 36 32 4F934F93", 21)); }
+      tony_dbg_rx((u8 *)"batt 0", 6); run(300); tony_dbg_snap_tick(); CHECK(tony_dbg_read(0, NULL, 0) < 175); tony_dbg_rx((u8 *)"batt off", 8);
+      charging = 1; SECS(3); charging = 0; SECS(3); CHECK(ob_bt.state == BT_DONE && ob_bt.n == 36 && tony_slideshow_running() && tony_sleep_timeout_ms() == 20000);
+      ob_set[OB_SLIDE] = ob_set[OB_SLEEP] = 0; tony_setting_apply(); tony_media_select(0); tony_show_gallery(); run(300); }
     /* Status text. */
     tony_dbg_snap_tick(); u16 sn = tony_dbg_read(0, NULL, 0); char st[200] = {0}; CHECK(sn > 80 && sn < 175 && tony_dbg_read(0, st, sizeof st) == sn && !tony_dbg_read(sn, st, 9)); puts(st);
 

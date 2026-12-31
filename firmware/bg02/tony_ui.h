@@ -76,6 +76,7 @@ extern volatile u16 g_badge_home_hold_ms, g_badge_power_hold_ms;
 static u32 tony_sleep_timeout_ms(void)
 {
     static const u32 ms[4] = { 0UL, 20000UL, 60000UL, 300000UL };
+    if (ob_bt_running()) { return 0; }
     return ms[g_tony_sleep_idx & 3];
 }
 static lv_obj_t *g_tlbl_del_info;
@@ -381,7 +382,7 @@ static void tony_media_select(u8 idx)
  * a visit to the menu or a restart, until it is turned off. */
 static int tony_slideshow_running(void)
 {
-    return ob_set[OB_SLIDE] && g_tpage == TONY_PAGE_GALLERY && g_tony_dir.count > 1;
+    return !ob_bt_running() && ob_set[OB_SLIDE] && g_tpage == TONY_PAGE_GALLERY && g_tony_dir.count > 1;
 }
 
 static void tony_photo_pressed(lv_event_t *e)
@@ -1021,6 +1022,63 @@ static void tony_ui_timer_cb(lv_timer_t *t)
             tony_draw_current_media();
         }
     }
+}
+
+/* Battery test, called from the main loop awake or asleep. See OB_BT_ID. */
+static void badge_lock_enter(void);
+static void badge_lock_wake(void);
+static void tony_batt_test_tick(void)
+{
+    static u8 loaded, phase_set;
+    static u32 last_s, rec_s, sum, cnt;
+    u32 now = timer_get_ms(), s = now / 1000UL;
+    if (s == last_s || s < 10) { return; }
+    last_s = s;
+    u8 chg = get_charge_online_flag();
+    if (!loaded) {
+        loaded = 1;
+        if (syscfg_read(OB_BT_ID, &ob_bt, sizeof(ob_bt)) != sizeof(ob_bt) || ob_bt.ver != 1 || ob_bt.n > OB_BT_MAX) {
+            memset(&ob_bt, 0, sizeof(ob_bt));
+        }
+        if (ob_bt.state == BT_RUN && !chg) { ob_bt_add(BT_GAP, 0); }  /* restarted: note it, carry on */
+        rec_s = s; phase_set = 0xFF;
+    }
+    u8 req = ob_bt_req;
+    ob_bt_req = 0;
+    if (req == 1) { ob_bt.n = 0; ob_bt.state = BT_ARMED; ob_bt_save(); }
+    if (req == 2 && ob_bt.state) { ob_bt.state = BT_DONE; ob_bt_save(); }
+    if (ob_bt.state == BT_ARMED && chg) { ob_bt.state = BT_CHARGED; ob_bt_save(); }
+    else if (ob_bt.state == BT_CHARGED && !chg) {
+        ob_bt.state = BT_RUN; ob_bt_save();
+        rec_s = s; sum = cnt = 0; phase_set = 0xFF;
+    } else if (ob_bt.state == BT_RUN && chg) { ob_bt.state = BT_DONE; ob_bt_save(); }
+    if (ob_bt.state != BT_RUN) { return; }
+
+    u8 ph = (ob_bt.n / OB_BT_HOUR) % 3;
+    if (s - rec_s >= 240) { sum += get_vbat_value(); cnt++; }     /* average the last minute */
+    if (s - rec_s >= 300) {
+        ob_bt_add(ph, sum / cnt);
+        rec_s = s; sum = cnt = 0;
+        if (ob_bt.state != BT_RUN) { return; }
+        ph = (ob_bt.n / OB_BT_HOUR) % 3;
+    }
+    if (g_on_update_scr || g_badge_update_active || g_tony_rx_active || g_charge_active || g_warn_active) { return; }
+    /* Put the badge in this hour's state, and back again 30 s after someone used it. */
+    u8 idle = lv_disp_get_inactive_time(NULL) >= 30000UL;
+    if (ph == BT_SLEEP) {
+        if (!g_badge_locked && (phase_set != ph || idle)) { badge_lock_enter(); }
+        phase_set = ph;
+        return;
+    }
+    if (g_badge_locked) { badge_lock_wake(); phase_set = 0xFF; }
+    u8 want = ph == BT_STILL ? 2 : 1, cur = g_tgallery_idx;
+    if (phase_set == ph && (!idle || (g_tpage == TONY_PAGE_GALLERY && cur < g_tony_dir.count &&
+                                      g_tony_dir.items[cur].kind == want))) { return; }
+    phase_set = ph;
+    for (u8 i = 0; i < g_tony_dir.count; i++) {
+        if (g_tony_dir.items[i].kind == want) { tony_media_select(i); break; }
+    }
+    if (g_tony_dir.count) { tony_show_page(TONY_PAGE_GALLERY); }
 }
 
 static lv_obj_t *tony_mk_blur_bg(lv_obj_t *parent)

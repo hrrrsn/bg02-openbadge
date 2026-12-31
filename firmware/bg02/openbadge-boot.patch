@@ -304,11 +304,12 @@
                  if (chg_now && !g_charge_last_online) { photo_resume(); }
  #endif
                  if (chg_now && !g_charge_last_online) {              /* plug edge */
-@@ -3016,6 +3094,17 @@
+@@ -3016,6 +3094,18 @@
                  g_charge_last_online = chg_now;
              }
  #ifdef CONFIG_BADGE_BOARD_BG02
 +            tony_dbg_snap_tick();
++            tony_batt_test_tick();
 +            if (tony_link_should_drop()) {
 +                ble_off();
 +                os_time_dly(5);
@@ -322,7 +323,7 @@
              bg02_power_tick();
  #endif
              while (g_charge_active) {   /* the charge screen owns the display until USB goes away */
-@@ -3037,18 +3126,45 @@
+@@ -3037,18 +3127,45 @@
              }
              /* Lock / screensaver control + hardware buttons. */
              if (g_badge_locked) {
@@ -359,8 +360,9 @@
 +#endif
                  }
  #ifdef CONFIG_BADGE_BOARD_BG02
-                 else if (!get_charge_online_flag() && !bt_rcsp_ble_conn_num() &&
+-                else if (!get_charge_online_flag() && !bt_rcsp_ble_conn_num() &&
 -                         (u32)(timer_get_ms() - g_badge_sleep_enter_ms) >= (20UL * 60UL * 1000UL)) {
++                else if (!get_charge_online_flag() && !bt_rcsp_ble_conn_num() && !ob_bt_running() &&
 +                         (s32)(timer_get_ms() - g_badge_sleep_enter_ms) >= (s32)(20UL * 60UL * 1000UL)) {
                      /* Auto soft power-off after 20 min asleep (unplugged, no BLE connection) */
                      bg02_request_power_off();
@@ -372,7 +374,7 @@
                  os_time_dly(3);   /* ~30 ms low-power poll while asleep for fast button wake */
                  continue;
              }
-@@ -3056,10 +3172,10 @@
+@@ -3056,10 +3173,9 @@
              /* Respect Settings screen timeout (Always On on Home photo, or 20s/60s/5m). */
              u32 idle_ms = lv_disp_get_inactive_time(NULL);
              u32 slp_ms = tony_sleep_timeout_ms();
@@ -381,7 +383,6 @@
                  !g_tony_media_dirty && !g_tony_dbg_cmd &&
 -                g_tpage != TONY_PAGE_SLIDESHOW && g_tpage != TONY_PAGE_FLASHLIGHT &&
 -                g_tpage != TONY_PAGE_LIGHT && TONY_GAME_IDLE &&
-+                !tony_slideshow_running() &&
 +                TONY_GAME_IDLE &&
                  idle_ms >= slp_ms) {
                  badge_lock_enter();

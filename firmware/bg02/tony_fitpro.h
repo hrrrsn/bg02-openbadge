@@ -19,7 +19,7 @@
 #include <string.h>
 #include "src/extra/libs/sjpg/tjpgd.h"
 
-#define OB_VERSION        "L19"
+#define OB_VERSION        "L20"
 #define TONY_SECTOR       4096UL
 #define TONY_DIR_ADDR_A   0x1A4000UL
 #define TONY_DIR_ADDR_B   0x1A5000UL
@@ -122,6 +122,29 @@ static void ob_settings_save(void)
     ob_set_dirty = 0;
     syscfg_write(OB_CFG_ID, b, sizeof(b));
 }
+
+/* --- Battery test ---------------------------------------------------------
+ * Armed from the console. Starts when the badge is next taken off the charger,
+ * then repeats an hour each of a still, a clip and sleep until the cell is flat.
+ * The averaged voltage goes to flash every 5 minutes, so nothing needs to be
+ * connected and the log outlives the battery. Plugging in ends the test. */
+#define OB_BT_ID   49
+#define OB_BT_MAX  240                    /* 20 hours */
+#define OB_BT_HOUR 12                     /* records per phase */
+enum { BT_OFF, BT_ARMED, BT_CHARGED, BT_RUN, BT_DONE };
+enum { BT_STILL, BT_CLIP, BT_SLEEP, BT_GAP };
+static struct { u8 ver, state; u16 n; u16 rec[OB_BT_MAX]; } ob_bt; /* rec = phase << 13 | mV */
+static volatile u8 ob_bt_req;             /* console: 1 = arm, 2 = stop */
+static volatile u8 ob_bt_view;            /* console: 0 = status line, else 1 + log page */
+
+static void ob_bt_save(void) { ob_bt.ver = 1; syscfg_write(OB_BT_ID, &ob_bt, sizeof(ob_bt)); }
+static void ob_bt_add(u32 phase, u32 mv)
+{
+    if (ob_bt.n < OB_BT_MAX) { ob_bt.rec[ob_bt.n++] = (u16)(phase << 13 | (mv & 0x1FFF)); }
+    if (ob_bt.n >= OB_BT_MAX) { ob_bt.state = BT_DONE; }
+    ob_bt_save();
+}
+static int ob_bt_running(void) { return ob_bt.state == BT_RUN; }
 
 typedef struct {
     u32 off;    /* absolute flash address in [TONY_DATA_BASE, TONY_DATA_END) */
@@ -1086,6 +1109,16 @@ static void tony_dbg_snap_tick(void)
     if (ob_snap[ob_snap_cur][0] && now - last < 250UL) { return; }
     last = now;
     u8 next = !ob_snap_cur;
+    if (ob_bt_view) {
+        u32 at = (ob_bt_view - 1) * 32U;
+        int w = snprintf(ob_snap[next], sizeof(ob_snap[next]), "BATT %u %u %u ", (unsigned)ob_bt.state,
+                         (unsigned)ob_bt.n, (unsigned)at);
+        for (u32 i = at; i < ob_bt.n && i < at + 32; i++) {
+            w += snprintf(ob_snap[next] + w, sizeof(ob_snap[next]) - w, "%04X", (unsigned)ob_bt.rec[i]);
+        }
+        ob_snap_cur = next;
+        return;
+    }
     snprintf(ob_snap[next], sizeof(ob_snap[next]),
         "OPENBADGE " OB_VERSION " BAT=%u%%(%umV) CHG=%u MEDIA=%u/%u FREE=%uK PAGE=%u BLE=%u RX=%u ZZ=%u AD=%u/%u LOW=%u LCD=%06X WAKE=%u/%u/%u UP=%u",
         (unsigned)get_vbat_percent(), (unsigned)get_vbat_value(),
@@ -1145,6 +1178,14 @@ void tony_dbg_rx(const u8 *data, u16 len)
     } else if (!strcmp(cmd, "reboot")) {
         tony_dbg_log("CMD: rebooting");
         g_tony_dbg_cmd = 2;
+    } else if (!strcmp(cmd, "batt arm")) {
+        ob_bt_req = 1;
+    } else if (!strcmp(cmd, "batt stop")) {
+        ob_bt_req = 2;
+    } else if (!strcmp(cmd, "batt off")) {
+        ob_bt_view = 0;
+    } else if (!strncmp(cmd, "batt ", 5) && cmd[5] >= '0' && cmd[5] <= '7') {
+        ob_bt_view = (u8)(cmd[5] - '0' + 1);
     } else if (!strcmp(cmd, "sleep")) {
         g_tony_dbg_cmd = 9;
     } else if (!strcmp(cmd, "clear")) {
