@@ -36,7 +36,7 @@ There are no games, flashlight or sounds. They were removed to keep the firmware
 
 ## The badge
 
-OpenBadge was made on [this badge from AliExpress](https://s.click.aliexpress.com/e/_c3wkUiTW), about US$5. Sellers can change the hardware without saying so, so check yours against the warning below before you install.
+OpenBadge was made on [this badge from AliExpress](https://s.click.aliexpress.com/e/_c3wkUiTW) (affiliate link), about US$5. Sellers can change the hardware without saying so, so check yours against the warning below before you install.
 
 > [!WARNING]
 > This can brick your badge, and there is no way back to the factory firmware over Bluetooth. Uploads overwrite the factory graphics. Only use it on a **BG02, board LJ733_MB_V1.5, 2 MiB flash, chip key 0xB165**, with factory firmware V35922. The Bluetooth name alone does not prove you have one. At your own risk.

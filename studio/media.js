@@ -30,7 +30,7 @@ function draw(img,c,v){
 function addFiles(files){
  const fresh=[...files].map(file=>({file,video:isVideo(file),kind:isVideo(file)||isGif(file)?1:2,view:{z:1,x:.5,y:.5},q:lastQ,fps:0,
   clip:null,ver:0,dirty:true,media:null,cover:null,frames:null,period:0,text:'',error:'',still:null,thumb:'',v:null}))
- if(locked||!fresh.length)return
+ if(locked||!ready||!fresh.length)return
  drafts.push(...fresh);openDraft(fresh[0]);prepare()
 }
 function openDraft(d){

@@ -6,7 +6,7 @@
 /* Dark: the colours of the badge's own menus. */
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#e6edf7;--soft:#94a3b8;--page:#0f172a;--card:#0b1222;--line:#26334d;--red:#fb7185;--dark:#26334d;--good:#4ade80;--focus:#7dd3fc;--used:#38bdf8;--plus:#facc15;
  --bench:#1a2540;--on:#e6edf7;--on-soft:#9fb0c9;--on-line:#4a5d80;--well:#0f172a;--shade:#0d152a;--shell:#e6ebf3;--metal:#a9b5c8;--strap:#38bdf8;--stitch:#1e93cc;--news:#facc15;--on-news:#0b1222;--cta:#7dd3fc;--on-cta:#0b1222;--pick:#7dd3fc;--on-pick:#0b1222}}
-*{box-sizing:border-box}[hidden]{display:none!important}
+*,::before,::after{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;min-height:100vh;display:grid;grid-template-rows:auto 1fr;background:var(--page);color:var(--ink);font:16px/1.5 var(--body)}
 h1,h2,h3{font-family:var(--round);font-weight:400;margin:0;line-height:1.2}h1{font-size:20px}h2{font-size:24px}h3{font-size:18px}
 p{margin:0}small,.quiet{color:var(--soft);font-size:14px}a{color:inherit;text-underline-offset:3px}
@@ -33,23 +33,24 @@ main{display:grid;grid-template-columns:440px 1fr}
 #stage.over{background:var(--well)}#stage small{color:var(--on-soft)}
 #file{position:absolute;opacity:0;width:1px;height:1px}
 #rig{display:grid;justify-items:center;transform-origin:50% 0}
-#strap{position:relative;width:38px;height:44px;background:linear-gradient(90deg,transparent 4px,var(--stitch) 4px 6px,transparent 6px 32px,var(--stitch) 32px 34px,transparent 34px),var(--strap)}
-#strap::after{content:"";position:absolute;left:3px;bottom:-15px;width:32px;height:20px;border:5px solid var(--metal);border-radius:7px 7px 12px 12px}
-.shell{position:relative;width:308px;height:308px;margin-top:10px;border-radius:50%;background:var(--shell);padding:16px;box-shadow:inset 0 -10px 0 var(--metal),0 12px 0 var(--shade)}
+#strap{position:relative;z-index:1;width:36px;height:52px;margin-bottom:26px;background:linear-gradient(90deg,transparent 4px,var(--stitch) 4px 6px,transparent 6px 30px,var(--stitch) 30px 32px,transparent 32px),var(--strap)}
+#strap::before{content:"";position:absolute;left:0;top:-30px;width:36px;height:30px;background:inherit}
+#strap::after{content:"";position:absolute;left:-5px;bottom:-15px;width:46px;height:22px;border:5px solid var(--metal);border-radius:7px 7px 11px 11px}
+.shell>i{position:absolute;z-index:-1;left:50%;top:-22px;width:22px;height:34px;margin-left:-11px;border:5px solid var(--metal);border-radius:9px}
+.shell{position:relative;width:308px;height:308px;border-radius:50%;background:var(--shell);padding:16px;box-shadow:inset 0 -10px 0 var(--metal),0 12px 0 var(--shade)}
 .shell::before,.shell::after{content:"";position:absolute;z-index:-1;right:-9px;width:14px;height:42px;border-radius:0 8px 8px 0;background:var(--metal)}.shell::before{top:92px;transform:rotate(-12deg)}.shell::after{top:174px;transform:rotate(12deg)}#rig{isolation:isolate}
 .shell canvas,#idle{display:block;width:276px;height:276px;border-radius:50%;background:#0a0d1c;touch-action:none}canvas.crop{cursor:grab}canvas.crop:active{cursor:grabbing}
 #idle{position:absolute;top:16px;left:16px}[data-view=work] #idle{display:none}
 .pick{position:absolute;inset:16px;border-radius:50%;display:grid;place-content:center;gap:6px;padding:40px;cursor:pointer;border:3px dashed #ffffff55;color:#fff}.pick b{font:400 21px var(--round)}.pick small,#stage .pick small{color:#ffffffb0}.pick:hover{border-color:#fff}
 [data-view=off] .pick,#stage[data-files=some] .pick{display:none}
-#file:focus-visible~#rig .pick,#file:focus-visible~#early,#file:focus-visible~#tray .more{outline:3px solid var(--focus);outline-offset:3px}
-#early{cursor:pointer;text-decoration:underline;text-underline-offset:4px;border-radius:8px;padding:4px 8px}[data-view=work] #early{display:none}
+#file:focus-visible~#rig .pick,#file:focus-visible~#tray .more{outline:3px solid var(--focus);outline-offset:3px}
 
 /* Files waiting to be sent */
 #tray{list-style:none;margin:8px 0 0;padding:6px 4px;display:flex;flex-wrap:wrap;justify-content:center;gap:12px;max-height:212px;overflow-y:auto}
 #tray li{position:relative;width:56px;height:56px}
 #tray .face,#tray .more{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;padding:0;background:var(--well) center/cover;color:var(--on)}
 #tray .face{border:3px solid var(--on-line)}#tray .face[aria-current]{border-color:var(--pick);box-shadow:0 0 0 2px var(--pick)}
-#tray .more{border:2px dashed var(--on-line);font:400 26px/1 var(--body);cursor:pointer}#tray .more:hover{border-color:var(--on)}
+#tray .more{border:2px dashed var(--on-line);font:400 26px/1 var(--body);cursor:pointer}#file:disabled~#tray .more{opacity:.45;cursor:default}#tray .more:hover{border-color:var(--on)}
 #tray .x{position:absolute;top:-6px;right:-6px;width:24px;height:24px;padding:0;background:var(--on);color:var(--bench);font-size:16px;line-height:1}
 #tray .wait .face{opacity:.55}#tray .bad .face{border-color:#ff8fa3}#tray .bad .face::after{content:"!";color:#fff;font:400 24px var(--round);text-shadow:0 0 4px #000}
 
@@ -64,7 +65,7 @@ progress{appearance:none;width:100%;height:10px;border:0;border-radius:9px;overf
 
 /* Welcome: the whole page is the bench and the badge swings on its strap */
 [data-view=off] main{grid-template-columns:1fr 1fr;background:var(--bench);color:var(--on)}
-[data-view=off] #stage{padding-bottom:48px;justify-items:end}[data-view=off] #stage>*{margin-right:36px}[data-view=off] #early{width:308px;margin-top:22px}
+[data-view=off] #stage{padding-bottom:48px;justify-items:end}[data-view=off] #stage>*{margin-right:36px}
 [data-view=off] #strap{height:120px}[data-view=off] #tray,[data-view=off] #msg{display:none}
 [data-view=off] #rig{animation:swing 3.6s ease-in-out infinite alternate}@keyframes swing{from{transform:rotate(-2.2deg)}to{transform:rotate(2.2deg)}}
 @media(prefers-reduced-motion:reduce){#rig{animation:none!important}}

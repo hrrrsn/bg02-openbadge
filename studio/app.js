@@ -13,7 +13,8 @@ function update(){
  $('send').textContent=n>1?'Send all '+n:'Send to badge'
  $('fit').hidden=p.wait||!(p.big.length||p.over)||p.slots<n||room()<16384;$('fit').textContent=p.good.length>1?'Make them fit':'Make it fit'
  for(const id of ['connect','bye','fw'])$(id).disabled=busy
- for(const id of ['quality','zoom','rate','file','fit'])$(id).disabled=locked
+ for(const id of ['quality','zoom','rate','fit'])$(id).disabled=locked
+ $('file').disabled=locked||!ready
  document.querySelectorAll('#items button,#opts :is(select,input)').forEach(e=>e.disabled=busy||!ready||e.dataset.end==='1')
  $('rateRow').hidden=cur?.kind!==1;$('details').textContent=cur?.text&&!cur.dirty&&!cur.error?cur.text:''
  tray();frame();storage(p)
@@ -60,8 +61,8 @@ $('quality').oninput=e=>$('value').textContent=e.target.value+'%'
 $('quality').onchange=()=>{if(!cur)return;cur.q=lastQ=+$('quality').value;touch(cur,0)}
 $('file').onchange=e=>{addFiles(e.target.files);e.target.value=''}
 const dropping=on=>$('stage').classList.toggle('over',on)
-ondragover=e=>{e.preventDefault();dropping(e.dataTransfer.types.includes('Files'))};ondragleave=e=>{if(!e.relatedTarget)dropping(false)}
-ondrop=e=>{e.preventDefault();dropping(false);if(!busy||!locked)addFiles(e.dataTransfer.files)}
+ondragover=e=>{e.preventDefault();dropping(ready&&e.dataTransfer.types.includes('Files'))};ondragleave=e=>{if(!e.relatedTarget)dropping(false)}
+ondrop=e=>{e.preventDefault();dropping(false);if(!ready&&e.dataTransfer.files.length)linkSay('Connect your badge first, then add files.');else addFiles(e.dataTransfer.files)}
 $('fit').onclick=()=>run(async()=>{locked=true;update();try{await shrink()}finally{locked=false;say()}},say)
 
 /* ---------- Connecting ---------- */
