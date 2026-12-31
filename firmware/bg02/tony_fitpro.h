@@ -19,7 +19,7 @@
 #include <string.h>
 #include "src/extra/libs/sjpg/tjpgd.h"
 
-#define OB_VERSION        "L10"
+#define OB_VERSION        "L12"
 #define TONY_SECTOR       4096UL
 #define TONY_DIR_ADDR_A   0x1A4000UL
 #define TONY_DIR_ADDR_B   0x1A5000UL
@@ -82,6 +82,8 @@ static const u8  ob_set_max[OB_SET_N] = { 5, 5, 3, 6, 1 };
 static const u16 ob_slide_s[7] = { 0, 3, 5, 10, 30, 60, 300 }; /* 0 = off */
 static volatile u8 ob_set[OB_SET_N] = { 2, 3, 0, 0, 0 };
 static volatile u8 ob_set_apply;
+static volatile u8  g_ob_bye;             /* host asked the badge to hang up */
+static volatile u32 g_ob_link_ms;         /* last traffic from the host */
 static u8  ob_ble_off;                    /* the user turned Bluetooth off; saved, but not a remote setting */
 static u8  ob_set_dirty;
 static u32 ob_set_ms;
@@ -489,7 +491,7 @@ static int tf_ack(u32 v)
 #define OB_MOD       0x4F
 #define OB_READ_MAX  480
 enum { OB_OK, OB_BAD, OB_BUSY, OB_STALE, OB_FAIL };
-enum { OB_INFO = 1, OB_LIST, OB_DELETE, OB_ORDER, OB_READ, OB_GET, OB_SET, OB_UPDATE };
+enum { OB_INFO = 1, OB_LIST, OB_DELETE, OB_ORDER, OB_READ, OB_GET, OB_SET, OB_UPDATE, OB_BYE };
 
 static u8 *ob_put(u8 *q, u32 v, int n)
 {
@@ -509,7 +511,7 @@ static int ob_handle(u8 cmd, const u8 *p, u32 n)
         p += 4; n -= 4;
     }
     if (cmd == OB_INFO && !n) {
-        *q++ = 2; /* command set version; 2 = slideshow value 0 is off */
+        *q++ = 3; /* command set version; 2 = slideshow value 0 is off, 3 = disconnect command */
         *q++ = get_charge_online_flag() ? 1 : 0;
         *q++ = get_vbat_percent();
         *q++ = (media_ready && !media_readonly) ? 1 : 0;
@@ -565,6 +567,10 @@ static int ob_handle(u8 cmd, const u8 *p, u32 n)
     } else if (cmd == OB_UPDATE && n == 1 && p[0] == 0x55) {
         if (g_tony_rx_active || media_editing) { out[0] = OB_BUSY; }
         else { g_tony_dbg_cmd = 1; out[0] = OB_OK; }
+    }
+    else if (cmd == OB_BYE && n == 1 && p[0] == 0x55) {
+        g_ob_bye = 1;
+        out[0] = OB_OK;
     }
     if (edits && out[0] == OB_OK) {
         g_tony_dir_changed = 1;
@@ -741,6 +747,7 @@ void tony_fitpro_ccc_set(u16 ccc)
 
 void tony_fitpro_rx(const u8 *data, u16 len)
 {
+    g_ob_link_ms = timer_get_ms();
     if (!data || !len) { return; }
     g_tony_rx_last_ms = timer_get_ms();
     if (tf_buffered + len > sizeof(tf_frame)) {
@@ -1053,6 +1060,7 @@ static void tony_dbg_snap_tick(void)
 
 u16 tony_dbg_read(u16 offset, u8 *buf, u16 max_len)
 {
+    g_ob_link_ms = timer_get_ms();
     const char *snap = ob_snap[ob_snap_cur];
     u32 n = strlen(snap);
     if (offset >= n) { return 0; }
@@ -1065,6 +1073,7 @@ u16 tony_dbg_read(u16 offset, u8 *buf, u16 max_len)
 
 void tony_dbg_rx(const u8 *data, u16 len)
 {
+    g_ob_link_ms = timer_get_ms();
     if (!data || !len) { return; }
     char cmd[32];
     u16 n = len < sizeof(cmd) - 1 ? len : sizeof(cmd) - 1;

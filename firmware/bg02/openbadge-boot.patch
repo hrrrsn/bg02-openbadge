@@ -230,15 +230,24 @@
      }
  #elif defined(CONFIG_BADGE_BOARD_DG01)
      /* DG01 and BG02 boot with the display on. DG01 rationale follows.
-@@ -3016,6 +3055,7 @@
+@@ -3016,6 +3055,16 @@
                  g_charge_last_online = chg_now;
              }
  #ifdef CONFIG_BADGE_BOARD_BG02
 +            tony_dbg_snap_tick();
++            if (tony_link_should_drop()) {
++                ble_off();
++                os_time_dly(5);
++                ble_on();                       /* visible again */
++                if (g_badge_locked) {
++                    extern bool ble_switch_new_adv_interval(u16 adv_interval);
++                    ble_switch_new_adv_interval(0x0320);
++                }
++            }
              bg02_power_tick();
  #endif
              while (g_charge_active) {   /* the charge screen owns the display until USB goes away */
-@@ -3038,9 +3078,32 @@
+@@ -3038,9 +3087,32 @@
              /* Lock / screensaver control + hardware buttons. */
              if (g_badge_locked) {
                  /* Suspended (black): any key press, incoming OTA, or Find wakes the screen. */
@@ -273,7 +282,7 @@
                  }
  #ifdef CONFIG_BADGE_BOARD_BG02
                  else if (!get_charge_online_flag() && !bt_rcsp_ble_conn_num() &&
-@@ -3049,6 +3112,9 @@
+@@ -3049,6 +3121,9 @@
                      bg02_request_power_off();
                  }
  #endif
@@ -283,7 +292,7 @@
                  os_time_dly(3);   /* ~30 ms low-power poll while asleep for fast button wake */
                  continue;
              }
-@@ -3058,8 +3124,8 @@
+@@ -3058,8 +3133,8 @@
              u32 slp_ms = tony_sleep_timeout_ms();
              if (slp_ms > 0 && !g_on_update_scr && !g_badge_update_active && !g_tony_rx_active && !g_tony_find_active &&
                  !g_tony_media_dirty && !g_tony_dbg_cmd &&
@@ -294,7 +303,7 @@
                  idle_ms >= slp_ms) {
                  badge_lock_enter();
                  continue;
-@@ -3072,22 +3138,34 @@
+@@ -3072,22 +3147,34 @@
              {
                  extern volatile u8 g_badge_btn_ev;
                  u8 ev = g_badge_btn_ev;
@@ -331,7 +340,7 @@
                          }
                      } else if (ev == 2) {
                          /* Second physical button: Home (Gallery) from anywhere (stops Find; shows lock hint if locked) */
-@@ -3101,7 +3179,6 @@
+@@ -3101,7 +3188,6 @@
                          }
                      } else if (ev == 3) {
                          /* Power button long press (~1.2s): Power menu (Restart / Power Off) */
@@ -339,7 +348,7 @@
                          if (g_tpage == TONY_PAGE_POWER) {
                              bg02_request_power_off();
                          } else {
-@@ -3168,12 +3245,20 @@
+@@ -3168,12 +3254,20 @@
                      upd_shown = g_badge_update_active;
                      if (g_badge_update_active) {
                          if (lv_scr_act() != g_update_scr) { lv_scr_load(g_update_scr); }
@@ -360,8 +369,19 @@
                          kp_set_one(g_update_keytgt);
                      }
                  }
-@@ -3263,6 +3348,18 @@
+@@ -3181,6 +3275,7 @@
+                 upd_shown = 0xff;
              }
+ 
++#ifndef CONFIG_BADGE_BOARD_BG02   /* no scanner screens on BG02 */
+             /* Live-refresh the device detail scene as GATT discovery results arrive; and
+              * fail gracefully if the central connect hangs (non-connectable target). */
+             if (g_scanner_browsing) {
+@@ -3261,8 +3356,21 @@
+                     lv_obj_add_flag(g_scanner_btns[i], LV_OBJ_FLAG_HIDDEN);
+                 }
+             }
++#endif
  
  #ifdef CONFIG_BADGE_BOARD_BG02
 +            /* The boot-time ble_on() is refused if the UI wins the race with BLE
@@ -461,19 +481,21 @@
  #ifdef CONFIG_BADGE_MENU
 --- a/SDK/cpu/br35/ui_driver/lcd_drive/lcd_drive.c
 +++ b/SDK/cpu/br35/ui_driver/lcd_drive/lcd_drive.c
-@@ -1231,11 +1231,12 @@
+@@ -1231,11 +1231,14 @@
          clock_lock("ui_show", clk_get_max_frequency());
          lcd_exit_sleep();
  #ifdef CONFIG_BADGE_BOARD_BG02
 -        /* Restore DBI/SPI clock & pin-mux (<1 ms, no panel reset) and send SLPOUT + DISPON (~10 ms). */
-+        /* Bring the panel up exactly as at boot. SLPOUT + DISPON 10 ms apart is
++        extern volatile u32 g_bg02_lcd_id;
++        /* Bring the panel up as at boot. SLPOUT + DISPON 10 ms apart is
 +         * shorter than either panel's own init sequence allows (120-140 ms), and
-+         * skips commands the XL9853 needs after SLPOUT. Costs about 0.3 s. */
++         * skips commands the XL9853 needs after SLPOUT. */
          lcd_init(__this);
 -        if (__lcd->exitsleep) {
 -            __lcd->exitsleep();
 -        }
-+        lcd_reset(__lcd);
++        /* The XL9853 "reset" is only 220 ms of power-up delay; its power never went away. */
++        if (g_bg02_lcd_id != 0x985300) { lcd_reset(__lcd); }
 +        lcd_drv_cmd_list(__lcd->lcd_cmd, __lcd->cmd_cnt);
          lcd_sleep_in = false;
  #elif LCD_POWER_DOWN_EN == 0

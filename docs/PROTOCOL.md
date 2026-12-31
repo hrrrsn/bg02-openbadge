@@ -58,13 +58,16 @@ Same frame as above. Replies use the same module and command, are split into not
 | `5` read | `seq u32`, index, offset `u32`, length `u16` (max 480), notification size (20 to 240) | index, offset `u32`, data |
 | `6` get settings | none | count, then brightness, volume, screen off, slideshow, auto-lock |
 | `7` set | setting number, value | as `6` |
+| `9` disconnect | `0x55` | none; the badge hangs up after 0.2 s and becomes visible again |
 | `8` update mode | `0x55` | none; the badge disconnects and shows the Update screen |
 
 API version 2 (L6 and later): slideshow value `0` is off, `1` to `6` are 3, 5, 10, 30, 60 and 300 seconds. API version 1 had no off value.
 
+API version 3 (L12) adds command 9. The badge also hangs up after three minutes without traffic.
+
 ## Status and console (`7E400005`)
 
-A read returns one line of text, refreshed every 250 ms: version, battery, charging, items, free space, page, connections, upload active, asleep (`ZZ`), button voltage and scan count (`AD`), button pin low (`LOW`), display ID (`LCD`) and uptime in seconds (`UP`). Writes accept `stat`, `log`, `ota`, `reboot`, `clear`, `sleep` and `page N`. Except for `log` and `sleep`, a command also wakes a sleeping badge.
+A read returns one line of text, refreshed every 250 ms: version, battery, charging, items, free space, page, connections, upload active, asleep (`ZZ`), button voltage and scan count (`AD`), button pin low (`LOW`), display ID (`LCD`), last wake as milliseconds, longest sleep-loop pass and presses (`WAKE`), and uptime in seconds (`UP`). Writes accept `stat`, `log`, `ota`, `reboot`, `clear`, `sleep` and `page N`. Except for `log` and `sleep`, a command also wakes a sleeping badge.
 
 ## Touch lock
 

@@ -125,7 +125,13 @@ int main(int argc, char **argv)
 
     /* Slideshow follows the setting and passes the unsupported file. */
     p[0] = OB_SLIDE; p[1] = 2; tony_show_gallery(); CHECK(!cmd(OB_SET, p, 2)); int at = g_tgallery_idx; g_tslide_ms = now; run(4500); CHECK(g_tgallery_idx == at); run(700); CHECK(g_tgallery_idx == at + 1);
-    run(15100); CHECK(g_tgallery_idx == at && tony_gallery_owns_panel());
+    /* Pictures 1, 2 and the bad file stay 5 s each; the 1 s clip plays exactly once. */
+    CHECK(at == 0); run(4900); CHECK(g_tgallery_idx == 2); run(600); CHECK(g_tgallery_idx == 2 && g_tavi_cursor > 12); run(600); CHECK(g_tgallery_idx == 3);
+    run(5000); CHECK(g_tgallery_idx == 0 && tony_gallery_owns_panel());
+    /* A clip longer than the slide time is not cut short: slow it down to 5 s, slides at 3 s. */
+    p[0] = OB_SLIDE; p[1] = 1; CHECK(!cmd(OB_SET, p, 2)); run(100); tony_media_select(2); u8 *us = fl + g_tony_dir.items[2].off + 32; u8 keep[4]; memcpy(keep, us, 4); u32 slow = 1000000; memcpy(us, &slow, 4);
+    g_tslide_ms = now; run(4500); CHECK(g_tgallery_idx == 2); run(900); CHECK(g_tgallery_idx == 3); memcpy(us, keep, 4);
+    p[1] = 2; CHECK(!cmd(OB_SET, p, 2)); tony_media_select(0); tony_show_gallery(); at = 0;
     /* It carries on through a lock and after the menu, and waits in the menu. */
     tony_touch_lock(); at = g_tgallery_idx; run(5600); CHECK(g_tony_touch_locked && g_tgallery_idx != at && tony_gallery_owns_panel()); tony_touch_unlock(); run(1000);
     tap(120, 120); CHECK(g_tpage == TONY_PAGE_SHADE); at = g_tgallery_idx; run(7000); CHECK(g_tgallery_idx == at); tony_show_gallery(); run(5600); CHECK(g_tgallery_idx != at);
@@ -136,6 +142,10 @@ int main(int argc, char **argv)
     ob_ble_off = 0; g_ble_want_on = 1; ble_ons = ble_offs = 0; CHECK(ob_settings_load() && ob_ble_off); tony_ble_restore(); CHECK(!g_ble_want_on && ble_offs == 1 && !ble_ons);
     tap(71, 122); CHECK(g_ble_want_on && g_tony_ble_req == 2); conn = 1; run(600); shot("09-bluetooth-linked"); conn = 0; run(2500); CHECK(cfg[6] == 0);
     CHECK(ob_settings_load() && !ob_ble_off); tony_ble_restore(); CHECK(g_ble_want_on && ble_ons == 1); tony_show_gallery(); run(300);
+    /* The badge hangs up when asked, or after three silent minutes. */
+    CHECK(!tony_link_should_drop()); conn = 1; CHECK(!tony_link_should_drop()); now += 170000; CHECK(!tony_link_should_drop()); cmd(OB_INFO, p, 0); CHECK(last_sent[9] == 3);
+    now += 170000; CHECK(!tony_link_should_drop()); now += 11000; CHECK(tony_link_should_drop()); conn = 0; CHECK(!tony_link_should_drop());
+    conn = 1; CHECK(!tony_link_should_drop()); p[0] = 0; CHECK(cmd(OB_BYE, p, 1) == OB_BAD); p[0] = 0x55; CHECK(!cmd(OB_BYE, p, 1)); CHECK(!tony_link_should_drop()); now += 250; CHECK(tony_link_should_drop()); conn = 0; tony_link_should_drop();
     /* Full-screen messages. */
     g_tony_find_active = 1; run(300); CHECK(g_tpage == TONY_PAGE_FIND && beeps); shot("17-find"); tap(120, 120); CHECK(g_tpage == TONY_PAGE_GALLERY && !g_tony_find_active);
     lv_obj_t *upd = lv_obj_create(NULL); tony_update_notice(upd, 0); lv_scr_load(upd); g_on_update_scr = 1; run(300); shot("18-update-ready");

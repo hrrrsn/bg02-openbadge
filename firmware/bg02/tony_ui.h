@@ -43,6 +43,7 @@ static tony_page_t g_thist[8];
 static u8  g_thist_sp = 0;
 static u8  g_tgallery_idx = 0;
 static u32 g_tavi_cursor  = 12;
+static u8  g_tclip_done, g_tclip_single;  /* slideshow: clip played once / has one frame */
 static u32 g_tslide_ms    = 0;
 static u32 g_tpage_enter_ms = 0;
 static u32 g_tgal_swipe_ms  = 0;
@@ -153,6 +154,23 @@ static void tony_ble_restore(void)
     else { g_ble_want_on = 1; ble_on(); }
 }
 
+/* Main loop, awake or asleep. Some hosts keep the link open after their app has
+ * let go of it, and a connected badge cannot be found by anyone else. So hang up
+ * when asked, or after three minutes without traffic. */
+#define TONY_LINK_IDLE_MS 180000UL
+static int tony_link_should_drop(void)
+{
+    static u8 was;
+    static u32 bye_ms;
+    u32 now = timer_get_ms();
+    if (!bt_rcsp_ble_conn_num() || g_on_update_scr || g_badge_update_active) { was = g_ob_bye = 0; return 0; }
+    if (!was) { was = 1; g_ob_link_ms = now; }
+    if (g_ob_bye == 1) { g_ob_bye = 2; bye_ms = now; }         /* let the reply out first */
+    if (!(g_ob_bye == 2 && now - bye_ms >= 200UL) && (s32)(now - g_ob_link_ms) < (s32)TONY_LINK_IDLE_MS) { return 0; }
+    was = g_ob_bye = 0;
+    return 1;
+}
+
 static void tony_refresh_shade(void)
 {
     char clk[16];
@@ -247,6 +265,7 @@ static void tony_media_select(u8 idx)
 {
     g_tgallery_idx = idx;
     g_tavi_cursor = 12;
+    g_tclip_done = g_tclip_single = 0;
     g_tavi_bad = 0;
     if (g_tbad) { lv_obj_add_flag(g_tbad, LV_OBJ_FLAG_HIDDEN); }
 }
@@ -337,8 +356,12 @@ static void tony_draw_current_media(void)
         } else if ((int)(now - g_tavi_due) < 0) { return; }
         g_tavi_due += g_tavi_period;
         if ((int)(now - g_tavi_due) >= 0) { g_tavi_due = now + g_tavi_period; }
-        u32 faddr = 0, flen = 0;
+        u32 faddr = 0, flen = 0, prev = g_tavi_cursor;
         res = tony_avi_next_frame(it, &g_tavi_cursor, &faddr, &flen);
+        if (res == 0 && prev != 12 && g_tavi_cursor <= prev) {       /* back at the first frame */
+            g_tclip_single = g_tavi_cursor == prev;
+            if (!g_tclip_single && tony_slideshow_running()) { g_tclip_done = 1; g_tavi_cursor = 12; return; }
+        }
         if (res == 0) { res = tony_draw_flash_avi_frame(faddr, flen); }
     }
     if (res == 0) { g_tavi_bad = 0; }
@@ -415,7 +438,7 @@ static void tony_settings_flush(void)
 }
 
 enum { ROW_VOL = OB_VOL, ROW_UPDATE = OB_SET_N, ROW_ABOUT, ROW_FW, ROW_BAT,
-       ROW_SPACE, ROW_ITEMS, ROW_UP, ROW_ADDR, ROW_BACK, ROW_N };
+       ROW_SPACE, ROW_ITEMS, ROW_UP, ROW_WAKE, ROW_ADDR, ROW_BACK, ROW_N };
 static lv_obj_t *g_tset_val[ROW_N];
 
 static void tony_set_text(u8 row, const char *fmt, ...)
@@ -449,6 +472,8 @@ static void tony_set_refresh(void)
     tony_set_text(ROW_ITEMS, "%u of %u", (unsigned)g_tony_dir.count, (unsigned)TONY_MAX_ITEMS);
     if (up >= 1440) { tony_set_text(ROW_UP, "%ud %uh", (unsigned)(up / 1440), (unsigned)(up / 60 % 24)); }
     else { tony_set_text(ROW_UP, "%uh %um", (unsigned)(up / 60), (unsigned)(up % 60)); }
+    if (g_wake_ms_took) { tony_set_text(ROW_WAKE, "%u ms, %ux", (unsigned)g_wake_ms_took, (unsigned)g_wake_presses); }
+    else { tony_set_text(ROW_WAKE, "-"); }
     tony_set_text(ROW_ADDR, "%02X%02X%02X%02X%02X%02X", a[5], a[4], a[3], a[2], a[1], a[0]);
 }
 
@@ -480,7 +505,7 @@ static void tony_list_open(u8 about)
     static const row_t about_rows[] = {
         { 0xFF, "About" },
         { ROW_FW, "" }, { ROW_BAT, "Battery" }, { ROW_SPACE, "Storage" }, { ROW_ITEMS, "Gallery" },
-        { ROW_UP, "Uptime" }, { ROW_ADDR, "ID" },
+        { ROW_UP, "Uptime" }, { ROW_WAKE, "Last wake" }, { ROW_ADDR, "ID" },
         { ROW_BACK, "Back" },
     };
     const row_t *rows = about ? about_rows : set_rows;
@@ -912,8 +937,11 @@ static void tony_ui_timer_cb(lv_timer_t *t)
             tony_lock_card_hide(1);
         }
         u8 total = (u8)(g_tony_dir.count);
-        if (tony_slideshow_running() &&
-            timer_get_ms() - g_tslide_ms >= ob_slide_s[ob_set[OB_SLIDE]] * 1000UL) {
+        /* Pictures stay for the chosen time. Clips play once, however long they are. */
+        u8 clip = total && g_tony_dir.items[g_tgallery_idx % total].kind == 1 && !g_tclip_single &&
+                  lv_obj_has_flag(g_tbad, LV_OBJ_FLAG_HIDDEN);
+        if (!tony_slideshow_running()) { g_tclip_done = 0; }
+        else if (clip ? g_tclip_done : timer_get_ms() - g_tslide_ms >= ob_slide_s[ob_set[OB_SLIDE]] * 1000UL) {
             g_tslide_ms = timer_get_ms();
             tony_media_select((u8)((g_tgallery_idx + 1) % total));
             g_tmedia_need_draw = 1;
