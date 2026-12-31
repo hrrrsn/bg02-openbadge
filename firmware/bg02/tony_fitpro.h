@@ -19,7 +19,7 @@
 #include <string.h>
 #include "src/extra/libs/sjpg/tjpgd.h"
 
-#define OB_VERSION        "L12"
+#define OB_VERSION        "L13"
 #define TONY_SECTOR       4096UL
 #define TONY_DIR_ADDR_A   0x1A4000UL
 #define TONY_DIR_ADDR_B   0x1A5000UL
@@ -54,7 +54,6 @@ extern int syscfg_write(u16 item_id, const void *buf, u16 len);
 /* Shared state exported to BLE advertising & LVGL UI */
 volatile u8  g_tony_superband_mode = 1;  /* 1 = SuperBand LJ733_V1_BadgeOK, 0 = RCSP Update */
 volatile u8  g_tony_media_dirty    = 0;  /* 1 = new photo/video finished uploading */
-volatile u8  g_tony_find_active    = 0;  /* 1 = Find equipment triggered by SuperBand */
 volatile u8  g_tony_rx_active      = 0;  /* 1 = FitPro upload currently in progress */
 volatile u32 g_tony_rx_used        = 0;
 volatile u32 g_tony_rx_expected    = 0;
@@ -75,12 +74,12 @@ volatile u8  g_tony_dir_changed    = 0;  /* 1 = gallery edited over Bluetooth */
 /* --- Settings ------------------------------------------------------------
  * One byte per setting, shared by the badge UI and Bluetooth. Bluetooth only
  * changes the byte and raises ob_set_apply; the UI task applies and saves it. */
-enum { OB_BRIGHT, OB_VOL, OB_SLEEP, OB_SLIDE, OB_AUTOLOCK, OB_SET_N };
+enum { OB_BRIGHT, OB_BLE_IDLE, OB_SLEEP, OB_SLIDE, OB_AUTOLOCK, OB_SET_N };
 #define OB_CFG_ID   48                    /* free id in the SDK's user range (1..49) */
-#define OB_CFG_VER  3
-static const u8  ob_set_max[OB_SET_N] = { 5, 5, 3, 6, 1 };
+#define OB_CFG_VER  4
+static const u8  ob_set_max[OB_SET_N] = { 5, 2, 3, 6, 1 };
 static const u16 ob_slide_s[7] = { 0, 3, 5, 10, 30, 60, 300 }; /* 0 = off */
-static volatile u8 ob_set[OB_SET_N] = { 2, 3, 0, 0, 0 };
+static volatile u8 ob_set[OB_SET_N] = { 2, 0, 0, 0, 0 };
 static volatile u8 ob_set_apply;
 static volatile u8  g_ob_bye;             /* host asked the badge to hang up */
 static volatile u32 g_ob_link_ms;         /* last traffic from the host */
@@ -101,12 +100,13 @@ static int ob_settings_load(void)
     u8 b[OB_SET_N + 2];
     /* Versions 1 and 2 are one byte shorter. */
     int n = syscfg_read(OB_CFG_ID, b, OB_SET_N + 2);
-    if (n != OB_SET_N + 2 || b[0] != OB_CFG_VER) {
+    if (n != OB_SET_N + 2 || b[0] < 3 || b[0] > OB_CFG_VER) {
         b[OB_SET_N + 1] = 0;
         n = syscfg_read(OB_CFG_ID, b, OB_SET_N + 1);
-        if (n != OB_SET_N + 1 || !b[0] || b[0] >= OB_CFG_VER) { return 0; }
+        if (n != OB_SET_N + 1 || !b[0] || b[0] >= 3) { return 0; }
     }
     ob_ble_off = b[OB_SET_N + 1] == 1;
+    if (b[0] < 4) { b[1 + OB_BLE_IDLE] = 0; }  /* was the volume */
     if (b[0] == 1) { b[1 + OB_SLIDE] = 0; }   /* L5 had no "off" value */
     for (int i = 0; i < OB_SET_N; i++) { ob_set_put(i, b[i + 1]); }
     return 1;
@@ -511,7 +511,8 @@ static int ob_handle(u8 cmd, const u8 *p, u32 n)
         p += 4; n -= 4;
     }
     if (cmd == OB_INFO && !n) {
-        *q++ = 3; /* command set version; 2 = slideshow value 0 is off, 3 = disconnect command */
+        *q++ = 4; /* command set version; 2 = slideshow value 0 is off, 3 = disconnect command,
+                   * 4 = setting 1 is Bluetooth auto-off, uploads work on the charger */
         *q++ = get_charge_online_flag() ? 1 : 0;
         *q++ = get_vbat_percent();
         *q++ = (media_ready && !media_readonly) ? 1 : 0;
@@ -603,7 +604,7 @@ static int tf_handle_frame(u32 size)
     }
     if (mod == 0x12 || mod == 0x15) {
         if (mod == 0x12 && cmd == 1 && n == 4) { g_tony_clock_ms = timer_get_ms(); g_tony_clock_word = tf_be(p, 4); }
-        else if (mod == 0x12 && cmd == 11 && n == 1) { g_tony_find_active = (p[0] != 0); }
+        else if (mod == 0x12 && cmd == 11 && n == 1) { /* find badge: no sound to make */ }
         else if (mod == 0x12 && n == 1 && (cmd == 10 || cmd == 0xFF || cmd == 21)) { /* ok */ }
         else if (mod == 0x15 && cmd == 6 && n == 1) { /* ok */ }
         else { return 0; }
@@ -626,7 +627,6 @@ static int tf_handle_frame(u32 size)
     if (mod != 0x1F) { return 0; }
 
     if (cmd == 2) { /* Dial Start */
-        if (get_charge_online_flag()) { return tf_ack(4); }
         if (n != 17 || tf_be(p, 4) != 5538 || (p[4] != 1 && p[4] != 2) || p[5] != 8) {
             return tf_ack(1);
         }

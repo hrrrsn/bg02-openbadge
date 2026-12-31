@@ -17,7 +17,7 @@ if not (build / 'lv_conf.h').exists() or (build / 'lv_conf.h').read_text() != co
     (build / 'lv_conf.h').write_text(conf)
 flags = ['-O1', '-g', '-w', '-Wno-implicit-function-declaration', '-DLV_CONF_INCLUDE_SIMPLE', '-DCONFIG_BADGE_BOARD_BG02', '-DCONFIG_BADGE_MENU', '-I', build, '-I', fw, '-I', lv]
 # Chip headers LVGL and the UI include but this build does not use.
-for n in ('audio_config.h', 'volume_node.h', 'gpu_port.h', 'cpu.h', 'perf_counter/perf_counter.h', 'ui/lcd/lcd_drive.h', 'lcd/lcd_conf.h'):
+for n in ('gpu_port.h', 'cpu.h', 'perf_counter/perf_counter.h', 'ui/lcd/lcd_drive.h', 'lcd/lcd_conf.h'):
     (build / n).parent.mkdir(parents=True, exist_ok=True)
     if not (build / n).exists(): (build / n).write_text('')
 def cc(src):

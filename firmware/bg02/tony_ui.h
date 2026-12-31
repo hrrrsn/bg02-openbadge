@@ -6,8 +6,6 @@
 #ifndef TONY_UI_H
 #define TONY_UI_H
 
-#include "audio_config.h"
-#include "volume_node.h"
 #include "tony_fitpro.h"
 /* Keep page numbering compatible with Tony's BLE console. */
 #define TONY_GAME_IDLE 1
@@ -22,6 +20,7 @@ static void brightness_cb(lv_event_t *e);
 static void ble_on(void);
 static void ble_off(void);
 static void bg02_request_power_off(void);
+static void badge_warn_show(const char *txt);
 
 typedef enum {
     TONY_PAGE_GALLERY = 0,
@@ -35,7 +34,6 @@ typedef enum {
     TONY_PAGE_DELETE,
     TONY_PAGE_SETTINGS,
     TONY_PAGE_POWER,
-    TONY_PAGE_FIND,
 } tony_page_t;
 
 static tony_page_t g_tpage = TONY_PAGE_GALLERY;
@@ -47,8 +45,6 @@ static u8  g_tclip_done, g_tclip_single;  /* slideshow: clip played once / has o
 static u32 g_tslide_ms    = 0;
 static u32 g_tpage_enter_ms = 0;
 static u32 g_tgal_swipe_ms  = 0;
-static u32 g_tfind_start_ms = 0;
-static u32 g_tfind_beep_ms  = 0;
 static u32 g_tble_tog_ms    = 0;
 static volatile u8 g_tony_ble_req = 0; /* 1=off, 2=on (handled outside LVGL callback) */
 static u8  g_tmedia_need_draw = 1;
@@ -59,10 +55,10 @@ static int tony_page_ready(void)
 }
 
 static lv_obj_t *g_empty_gallery, *g_tscr_gal, *g_tscr_shade;
-static lv_obj_t *g_tdel, *g_tscr_set, *g_tscr_pwr, *g_tscr_find;
+static lv_obj_t *g_tdel, *g_tscr_set, *g_tscr_pwr;
 static lv_obj_t *g_tlbl_gal_rx, *g_tlbl_shade_clk;
 static lv_obj_t *g_tlbl_shade_bat, *g_tlbl_shade_br, *g_tbar_shade_bat;
-static lv_obj_t *g_tbtn_shade_ble;
+static lv_obj_t *g_tbtn_shade_ble, *g_tbtn_shade_sld;
 static lv_obj_t *g_tlock_card, *g_tlock_shackle, *g_tlock_body;
 static lv_obj_t *g_tlbl_lock_ttl, *g_tlbl_lock_sub, *g_tbar_lock;
 static lv_obj_t *g_tbad;                 /* "Can't display" cover */
@@ -171,6 +167,25 @@ static int tony_link_should_drop(void)
     return 1;
 }
 
+static const char *const tony_slide_txt[7] = { "Off", "3 s", "5 s", "10 s", "30 s", "1 min", "5 min" };
+
+/* Main loop, awake or asleep. 1 = nothing has connected for the chosen time. The
+ * switch-off is saved like one made by hand, so Bluetooth stays off until asked for. */
+static int tony_ble_idle_off(void)
+{
+    static const u32 ms[3] = { 0, 600000UL, 1800000UL };
+    static u32 since;
+    u32 now = timer_get_ms(), lim = ms[ob_set[OB_BLE_IDLE]];
+    if (!lim || !g_ble_want_on || bt_rcsp_ble_conn_num() || g_on_update_scr || g_badge_update_active ||
+        get_charge_online_flag()) { since = now; return 0; }
+    if (now - since < lim) { return 0; }
+    since = now;
+    ob_ble_off = 1;
+    ob_set_dirty = 1;
+    ob_set_ms = now;
+    return 1;
+}
+
 static void tony_refresh_shade(void)
 {
     char clk[16];
@@ -195,6 +210,12 @@ static void tony_refresh_shade(void)
     }
 
     tony_ble_refresh();
+    if (g_tbtn_shade_sld) {
+        u8 s = ob_set[OB_SLIDE];
+        lv_obj_set_style_bg_color(g_tbtn_shade_sld, lv_color_hex(s ? 0x172554 : 0x1E293B), 0);
+        lv_obj_set_style_border_color(g_tbtn_shade_sld, lv_color_hex(s ? 0x38BDF8 : 0x475569), 0);
+        lv_label_set_text_fmt(lv_obj_get_child(g_tbtn_shade_sld, 0), LV_SYMBOL_IMAGE " %s", tony_slide_txt[s]);
+    }
     if (g_tlbl_shade_br) {
         lv_label_set_text_fmt(g_tlbl_shade_br, LV_SYMBOL_EYE_OPEN " %u%%",
             (unsigned)g_bright_pct[g_bright_idx]);
@@ -227,6 +248,24 @@ static void tony_lock_card_set(u32 col, const char *ttl, const char *sub, int bw
     lv_obj_set_width(g_tbar_lock, bw);
     lv_obj_clear_flag(g_tlock_card, LV_OBJ_FLAG_HIDDEN);
     g_tlock_hide_ms = hide_delay_ms ? (timer_get_ms() + hide_delay_ms) : 0;
+    lv_obj_clear_flag(g_tlock_shackle, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_flag(g_tlock_body, LV_OBJ_FLAG_HIDDEN);
+}
+
+/* Once at 15% and once at 5%, over the picture, for four seconds. */
+static void tony_battery_notice(void)
+{
+    static u8 told;                      /* 1 = at 15%, 2 = at 5% */
+    u8 pct = get_vbat_percent();
+    if (get_charge_online_flag() || pct > 20) { told = 0; return; }
+    u8 lvl = pct <= 5 ? 2 : pct <= 15 ? 1 : 0;
+    if (lvl <= told || !tony_gallery_owns_panel()) { return; }
+    told = lvl;
+    char sub[24];
+    snprintf(sub, sizeof(sub), lvl == 2 ? "%u%%, charge now" : "%u%% left", (unsigned)pct);
+    tony_lock_card_set(lvl == 2 ? 0xF87171 : 0xFACC15, LV_SYMBOL_BATTERY_1 "  Low battery", sub, 0, 4000UL);
+    lv_obj_add_flag(g_tlock_shackle, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(g_tlock_body, LV_OBJ_FLAG_HIDDEN);
 }
 
 static void tony_lock_card_hide(u8 redraw)
@@ -248,7 +287,7 @@ static void tony_lock_show_hint(void)
  * shared pin to ground), so holding either Home or both toggles the lock. */
 static void tony_touch_lock(void)
 {
-    if (g_tony_rx_active || g_tony_find_active) { return; }
+    if (g_tony_rx_active) { return; }
     tony_show_gallery();
     g_tony_touch_locked = 1;
     g_tony_lock_manual = 1;
@@ -289,7 +328,7 @@ static void tony_photo_power_tick(void)
     /* Auto Lock: lock touch after 10s idle on Home screen (photo or video). */
     if (g_tony_autolock_en && !g_tony_touch_locked &&
         g_tpage == TONY_PAGE_GALLERY &&
-        !g_tony_rx_active && !g_tony_find_active && !g_on_update_scr && !g_badge_update_active &&
+        !g_tony_rx_active && !g_on_update_scr && !g_badge_update_active &&
         idle >= 10000UL) {
         g_tony_touch_locked = 1;
         tony_lock_show_hint();
@@ -300,9 +339,9 @@ static void tony_photo_power_tick(void)
                           g_tony_dir.items[g_tgallery_idx].kind == 2);
     /* Keep interactive UI screens (Menu, Shade, Settings) at full CPU speed
      * so every tap feels instant; release max CPU clock only on idle Home still photos. */
-    if (!is_still_photo || tony_slideshow_running() ||
+    if (!is_still_photo ||
         g_tmedia_need_draw || g_tony_rx_active || g_tony_media_dirty ||
-        g_tony_find_active || g_tony_dbg_cmd || g_on_update_scr || g_badge_update_active ||
+        g_tony_dbg_cmd || g_on_update_scr || g_badge_update_active ||
         idle < 3000) {
         photo_resume();
         return;
@@ -312,7 +351,7 @@ static void tony_photo_power_tick(void)
     }
     g_badge_idle_slow = 1;
     /* In Always On mode, never dim the backlight; CPU still runs low-power. */
-    if (g_tony_sleep_idx == 0) { return; }
+    if (g_tony_sleep_idx == 0 || tony_slideshow_running()) { return; }
     /* Never brighten a deliberately dim setting. Only write on changes. */
     u8 cap = idle >= 10000 ? 10 : (idle >= 4000 ? 30 : 100);
     u8 level = g_bright_pct[g_bright_idx];
@@ -372,7 +411,6 @@ static void tony_draw_current_media(void)
     }
 }
 
-extern int badge_volume_preview(void);
 static lv_obj_t *g_delete_button;
 
 static void tony_touch_unlock(void)
@@ -383,34 +421,15 @@ static void tony_touch_unlock(void)
     photo_resume();
     lv_disp_trig_activity(NULL);
     tony_lock_card_set(0x4ADE80, "Unlocked", "Touch is back on", 136, 650UL);
-    if (app_audio_get_volume(APP_AUDIO_STATE_WTONE) > 0 &&
-        !app_audio_get_mute_state(APP_AUDIO_STATE_WTONE)) {
-        badge_volume_preview();
-    }
 }
 
 /* --- Settings: one place applies every change, from the badge or Bluetooth --- */
-static void tony_volume_apply(u8 step, u8 preview)
-{
-    int max = volume_ioc_get_max_level("Vol_SysTone");
-    if (max <= 0) { return; }
-    app_audio_set_volume(APP_AUDIO_STATE_WTONE, (step * max + 2) / 5, 1);
-    app_audio_set_mute_state(APP_AUDIO_STATE_WTONE, !step);
-    if (step && preview && badge_volume_preview() < 0) { tony_dbg_log("Tone unavailable"); }
-}
-
 static void tony_setting_apply(void)
 {
-    static u8 vol = 0xFF;
     if (g_bright_idx != ob_set[OB_BRIGHT]) {
         g_bright_idx = ob_set[OB_BRIGHT];
         photo_resume();
         lcd_drv_backlight_ctrl(g_bright_pct[g_bright_idx]);
-    }
-    /* Audio starts after the UI, so the saved volume is set a little later. */
-    if (vol != ob_set[OB_VOL] && timer_get_ms() > 3000UL) {
-        tony_volume_apply(ob_set[OB_VOL], vol != 0xFF);
-        vol = ob_set[OB_VOL];
     }
     g_tony_sleep_idx = ob_set[OB_SLEEP];
     g_tony_autolock_en = ob_set[OB_AUTOLOCK];
@@ -437,8 +456,8 @@ static void tony_settings_flush(void)
     if (get_vm_ram_storage_enable() || get_vm_ram_storage_in_irq_enable()) { vm_flush2flash(0); }
 }
 
-enum { ROW_VOL = OB_VOL, ROW_UPDATE = OB_SET_N, ROW_ABOUT, ROW_FW, ROW_BAT,
-       ROW_SPACE, ROW_ITEMS, ROW_UP, ROW_WAKE, ROW_ADDR, ROW_BACK, ROW_N };
+enum { ROW_UPDATE = OB_SET_N, ROW_ABOUT, ROW_FW, ROW_BAT,
+       ROW_SPACE, ROW_ITEMS, ROW_UP, ROW_ADDR, ROW_BACK, ROW_N };
 static lv_obj_t *g_tset_val[ROW_N];
 
 static void tony_set_text(u8 row, const char *fmt, ...)
@@ -455,16 +474,15 @@ static void tony_set_text(u8 row, const char *fmt, ...)
 static void tony_set_refresh(void)
 {
     static const char *const slp[4] = { "Never", "20 s", "1 min", "5 min" };
-    static const char *const sld[7] = { "Off", "3 s", "5 s", "10 s", "30 s", "1 min", "5 min" };
+    static const char *const ble[3] = { "Never", "10 min", "30 min" };
     if (!g_tscr_set) { return; }
     u32 up = timer_get_ms() / 60000UL;
     u16 mv = get_vbat_value();
     const u8 *a = g_rcsp_own_ble_addr;
     tony_set_text(OB_BRIGHT, "%u%%", (unsigned)g_bright_pct[ob_set[OB_BRIGHT]]);
-    if (ob_set[OB_VOL]) { tony_set_text(OB_VOL, "%u%%", (unsigned)ob_set[OB_VOL] * 20); }
-    else { tony_set_text(OB_VOL, "Muted"); }
+    tony_set_text(OB_BLE_IDLE, "%s", ble[ob_set[OB_BLE_IDLE]]);
     tony_set_text(OB_SLEEP, "%s", slp[ob_set[OB_SLEEP]]);
-    tony_set_text(OB_SLIDE, "%s", sld[ob_set[OB_SLIDE]]);
+    tony_set_text(OB_SLIDE, "%s", tony_slide_txt[ob_set[OB_SLIDE]]);
     tony_set_text(OB_AUTOLOCK, "%s", ob_set[OB_AUTOLOCK] ? "10 s" : "Off");
     tony_set_text(ROW_FW, "OpenBadge %s", OB_VERSION);
     tony_set_text(ROW_BAT, "%u%%  %u.%02u V", (unsigned)get_vbat_percent(), mv / 1000, mv % 1000 / 10);
@@ -472,8 +490,6 @@ static void tony_set_refresh(void)
     tony_set_text(ROW_ITEMS, "%u of %u", (unsigned)g_tony_dir.count, (unsigned)TONY_MAX_ITEMS);
     if (up >= 1440) { tony_set_text(ROW_UP, "%ud %uh", (unsigned)(up / 1440), (unsigned)(up / 60 % 24)); }
     else { tony_set_text(ROW_UP, "%uh %um", (unsigned)(up / 60), (unsigned)(up % 60)); }
-    if (g_wake_ms_took) { tony_set_text(ROW_WAKE, "%u ms, %ux", (unsigned)g_wake_ms_took, (unsigned)g_wake_presses); }
-    else { tony_set_text(ROW_WAKE, "-"); }
     tony_set_text(ROW_ADDR, "%02X%02X%02X%02X%02X%02X", a[5], a[4], a[3], a[2], a[1], a[0]);
 }
 
@@ -497,15 +513,15 @@ static void tony_list_open(u8 about)
     typedef struct { u8 row; const char *name; } row_t;
     static const row_t set_rows[] = {
         { 0xFF, LV_SYMBOL_SETTINGS "  Settings" },
-        { OB_BRIGHT, "Brightness" }, { OB_VOL, "Volume" }, { OB_SLIDE, "Slideshow" },
-        { OB_SLEEP, "Screen off" }, { OB_AUTOLOCK, "Auto-lock" },
+        { OB_BRIGHT, "Brightness" }, { OB_SLIDE, "Slideshow" }, { OB_SLEEP, "Screen off" },
+        { OB_BLE_IDLE, "Bluetooth off" }, { OB_AUTOLOCK, "Auto-lock" },
         { ROW_UPDATE, "Update firmware" }, { ROW_ABOUT, "About" },
         { ROW_BACK, "Back" },
     };
     static const row_t about_rows[] = {
         { 0xFF, "About" },
         { ROW_FW, "" }, { ROW_BAT, "Battery" }, { ROW_SPACE, "Storage" }, { ROW_ITEMS, "Gallery" },
-        { ROW_UP, "Uptime" }, { ROW_WAKE, "Last wake" }, { ROW_ADDR, "ID" },
+        { ROW_UP, "Uptime" }, { ROW_ADDR, "ID" },
         { ROW_BACK, "Back" },
     };
     const row_t *rows = about ? about_rows : set_rows;
@@ -643,18 +659,6 @@ static void tony_show_page_raw(tony_page_t p, u8 push_hist)
         tony_list_open(1);
     } else if (p == TONY_PAGE_POWER) {
         lv_scr_load(g_tscr_pwr);
-    } else if (p == TONY_PAGE_FIND) {
-        lv_scr_load(g_tscr_find);
-        g_tfind_start_ms = timer_get_ms();
-        g_tfind_beep_ms = 0;
-        /* Ensure Find alert is always audible even if volume defaulted to 0 */
-        int max = volume_ioc_get_max_level("Vol_SysTone");
-        if (max > 0 && app_audio_get_volume(APP_AUDIO_STATE_WTONE) <= 0) {
-            app_audio_set_volume(APP_AUDIO_STATE_WTONE, (max * 6 + 5) / 10, 1);
-            app_audio_set_mute_state(APP_AUDIO_STATE_WTONE, 0);
-        }
-        badge_volume_preview();
-        g_tfind_beep_ms = timer_get_ms();
     }
     tony_settings_close();
 }
@@ -765,20 +769,31 @@ static void tony_del_ok_cb(lv_event_t *e)
     }
     tony_show_page(TONY_PAGE_GALLERY);
 }
+/* On and off; the time itself is in Settings. */
+static void tony_slide_toggle_cb(lv_event_t *e)
+{
+    static u8 last = 3;                  /* 10 s */
+    if (e && !tony_page_ready()) { return; }
+    if (ob_set[OB_SLIDE]) { last = ob_set[OB_SLIDE]; ob_set[OB_SLIDE] = 0; }
+    else { ob_set[OB_SLIDE] = last; }
+    ob_set_dirty = 1;
+    ob_set_ms = timer_get_ms();
+    tony_refresh_shade();
+}
 static void tony_set_br_cb(lv_event_t *e)
 {
     if (e && !tony_page_ready()) { return; }
     tony_setting_cycle(OB_BRIGHT);
     tony_refresh_shade();
 }
-static void tony_find_stop_cb(lv_event_t *e)
-{
-    (void)e;
-    g_tony_find_active = 0;
-    tony_show_page(TONY_PAGE_GALLERY);
-}
 static void tony_pwr_restart_cb(lv_event_t *e) { if (e && !tony_page_ready()) { return; } ble_off(); tony_settings_flush(); cpu_reset(); }
-static void tony_pwr_off_cb(lv_event_t *e)     { if (e && !tony_page_ready()) { return; } ob_settings_save(); bg02_request_power_off(); }
+static void tony_pwr_off_cb(lv_event_t *e)
+{
+    if (e && !tony_page_ready()) { return; }
+    if (get_charge_online_flag()) { badge_warn_show("On the charger\nUnplug it first,\nthen power off."); return; }
+    ob_settings_save();
+    bg02_request_power_off();
+}
 static void tony_go_back_cb(lv_event_t *e)   { if (e && !tony_page_ready()) { return; } tony_go_back(); }
 
 static void tony_ui_timer_cb(lv_timer_t *t)
@@ -786,8 +801,6 @@ static void tony_ui_timer_cb(lv_timer_t *t)
     (void)t;
     if (g_on_update_scr || g_charge_active || g_warn_active || g_badge_locked) { return; }
 
-    static u8 vol_ready;
-    if (!vol_ready && timer_get_ms() > 3000UL) { vol_ready = 1; tony_setting_apply(); }
     if (ob_set_apply) {
         ob_set_apply = 0;
         tony_setting_apply();
@@ -827,29 +840,10 @@ static void tony_ui_timer_cb(lv_timer_t *t)
                 (unsigned)m.free_size, (unsigned)m.used_pct,
                 (unsigned)g_tony_dir.count, (unsigned)TONY_MAX_ITEMS,
                 (unsigned)(tony_media_free_bytes() / 1024UL));
-        } else if (cmd >= 10 && cmd <= 21) {
+        } else if (cmd >= 10 && cmd <= 20) {
             tony_show_page((tony_page_t)(cmd - 10));
             return;
         }
-    }
-
-    /* Handle SuperBand Find equipment (5s auto-dismiss + repeating beep) */
-    if (g_tony_find_active && g_tpage != TONY_PAGE_FIND) {
-        tony_show_page(TONY_PAGE_FIND);
-        return;
-    }
-    if (g_tpage == TONY_PAGE_FIND) {
-        u32 now = timer_get_ms();
-        if (!g_tony_find_active || (u32)(now - g_tfind_start_ms) >= 5000UL) {
-            g_tony_find_active = 0;
-            tony_show_page(TONY_PAGE_GALLERY);
-            return;
-        }
-        if ((u32)(now - g_tfind_beep_ms) >= 650UL) {
-            g_tfind_beep_ms = now;
-            badge_volume_preview();
-        }
-        return;
     }
 
     /* Gallery edited over Bluetooth: keep showing the same picture if it is still there. */
@@ -933,6 +927,7 @@ static void tony_ui_timer_cb(lv_timer_t *t)
             if (g_tony_touch_locked) { tony_lock_show_hint(); }
             else { tony_lock_card_hide(1); }
         }
+        tony_battery_notice();
         if (g_tlock_hide_ms && (int)(timer_get_ms() - g_tlock_hide_ms) >= 0) {
             tony_lock_card_hide(1);
         }
@@ -943,6 +938,7 @@ static void tony_ui_timer_cb(lv_timer_t *t)
         if (!tony_slideshow_running()) { g_tclip_done = 0; }
         else if (clip ? g_tclip_done : timer_get_ms() - g_tslide_ms >= ob_slide_s[ob_set[OB_SLIDE]] * 1000UL) {
             g_tslide_ms = timer_get_ms();
+            photo_resume();             /* full speed to decode; the still then rests again */
             tony_media_select((u8)((g_tgallery_idx + 1) % total));
             g_tmedia_need_draw = 1;
         }
@@ -1187,11 +1183,12 @@ static void tony_ui_build(void)
     g_tbtn_shade_ble = tony_mk_tile(g_tscr_shade, -49, 104, 92, 38, 0x172554, 0x38BDF8, "", tony_ble_toggle_cb, NULL);
     lv_obj_t *sbr = tony_mk_tile(g_tscr_shade, 49, 104, 92, 38, 0x2E230B, 0xFACC15, LV_SYMBOL_EYE_OPEN " 70%", tony_set_br_cb, NULL);
     g_tlbl_shade_br = lv_obj_get_child(sbr, 0);
-    lv_obj_t *lk = tony_mk_tile(g_tscr_shade, -49, 148, 92, 38, 0x0B2F26, 0x38AE82, "Lock", tony_lock_cb, NULL);
+    g_tbtn_shade_sld = tony_mk_tile(g_tscr_shade, -49, 148, 92, 38, 0x1E293B, 0x475569, "", tony_slide_toggle_cb, NULL);
+    lv_obj_t *lk = tony_mk_tile(g_tscr_shade, 49, 148, 92, 38, 0x0B2F26, 0x38AE82, "Lock", tony_lock_cb, NULL);
     lv_obj_align(lv_obj_get_child(lk, 0), LV_ALIGN_CENTER, 9, 0);
     tony_mk_padlock(lk, -21, 0, 1, 0xFFFFFF, NULL, NULL);
-    tony_mk_tile(g_tscr_shade,  49, 148, 92, 38, 0x1E1B4B, 0x818CF8, "Settings", tony_open_page_cb, (void *)TONY_PAGE_SETTINGS);
-    tony_mk_tile(g_tscr_shade,   0, 193, 92, 30, 0x3B1219, 0xEF5664, LV_SYMBOL_POWER " Power", tony_open_page_cb, (void *)TONY_PAGE_POWER);
+    tony_mk_tile(g_tscr_shade, -32, 192, 58, 30, 0x1E1B4B, 0x818CF8, LV_SYMBOL_SETTINGS, tony_open_page_cb, (void *)TONY_PAGE_SETTINGS);
+    tony_mk_tile(g_tscr_shade,  32, 192, 58, 30, 0x3B1219, 0xEF5664, LV_SYMBOL_POWER, tony_open_page_cb, (void *)TONY_PAGE_POWER);
 
     /* 8. Settings is built when opened: see tony_list_open. */
 
@@ -1205,15 +1202,7 @@ static void tony_ui_build(void)
     tony_mk_pill(g_tscr_pwr, 120, 144, 36, 0xEF4444, "Power Off", tony_pwr_off_cb, NULL);
     tony_mk_pill(g_tscr_pwr, 172, 116, 30, 0x334155, "Cancel",    tony_go_back_cb, NULL);
 
-    /* 10. Find equipment screen (5s repeating beep; tap or Home to dismiss) */
-    g_tscr_find = lv_obj_create(NULL);
-    lv_obj_clear_flag(g_tscr_find, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(g_tscr_find, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(g_tscr_find, tony_find_stop_cb, LV_EVENT_SHORT_CLICKED, NULL);
-    tony_notice(g_tscr_find, 0x38BDF8, LV_SYMBOL_BELL, "Here I am", "Tap to stop", NULL);
-
     lv_obj_add_event_cb(g_tscr_pwr,   tony_back_gesture_cb, LV_EVENT_GESTURE, NULL);
-    lv_obj_add_event_cb(g_tscr_find,  tony_back_gesture_cb, LV_EVENT_GESTURE, NULL);
 
     lv_timer_create(tony_ui_timer_cb, 16, NULL);
     tony_show_page(TONY_PAGE_GALLERY);

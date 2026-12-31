@@ -22,8 +22,8 @@ static u32 now = 1000;
 unsigned int timer_get_ms(void) { return now; }
 int rand32(void) { return rand(); } int time_lapse(void *h, int t) { return 0; }
 static u16 panel[240 * 240];
-static u8 fl[0x200000], cfg[8], charging, conn;
-static int ncfg, backlight, sent_status, volume = -1, beeps, reset, power_off, update_open;
+static u8 fl[0x200000], cfg[8], charging, conn, pct = 78;
+static int ncfg, backlight, sent_status, reset, power_off, update_open;
 static u8 last_sent[1024]; static int nsent;
 static void ble_op_att_send_data(u16 h, u8 *d, u16 n, int op) { if (h == 0x42 && nsent + n < 1024) { memcpy(last_sent + nsent, d, n); nsent += n; } }
 int tzflash_read(void *b, u32 n, u32 a) { memcpy(b, fl + a, n); return n; }
@@ -31,7 +31,7 @@ int tzflash_write(const void *b, u32 n, u32 a) { memcpy(fl + a, b, n); return n;
 int tzflash_ioctl(u32 c, u32 a) { memset(fl + a, 255, 4096); return 0; }
 int syscfg_read(u16 i, void *b, u16 n) { if (n > ncfg) return 0; memcpy(b, cfg, n); return n; }
 int syscfg_write(u16 i, const void *b, u16 n) { memcpy(cfg, b, n); return ncfg = n; }
-void wdt_clear(void) {} u8 get_charge_online_flag(void) { return charging; } u8 get_vbat_percent(void) { return 78; }
+void wdt_clear(void) {} u8 get_charge_online_flag(void) { return charging; } u8 get_vbat_percent(void) { return pct; }
 u16 get_vbat_value(void) { return 3987; } u8 bt_rcsp_ble_conn_num(void) { return conn; }
 static u16 ax, ay, ax2, ay2;
 void lcd_set_draw_area(u16 a, u16 b, u16 c, u16 d) { ax = a; ax2 = b; ay = c; ay2 = d; }
@@ -41,18 +41,15 @@ volatile u16 g_bg02_ad_raw,g_bg02_ad_scans; u8 bg02_key_line_low(void){return 0;
 u8 g_rcsp_own_ble_addr[6] = { 0xF9, 1, 0xB9, 0x96, 0xF6, 0x5A };
 int lcd_drv_backlight_ctrl(u8 p) { backlight = p; return 0; }
 void cpu_reset(void) { reset++; }
-static int volume_ioc_get_max_level(const char *n) { return 16; }
-static int app_audio_get_volume(int s) { return volume; } static int app_audio_get_mute_state(int s) { return 0; }
-static void app_audio_set_volume(int s, int v, int f) { volume = v; } static void app_audio_set_mute_state(int s, int m) {}
-int badge_volume_preview(void) { beeps++; return 0; }
 static int get_vm_ram_storage_enable(void) { return 1; } static int get_vm_ram_storage_in_irq_enable(void) { return 0; }
 static VM_ERR vm_flush2flash(u8 o) { return 0; }
-static int clock_unlock(const char *n) { return 0; }
+static int releases; static int clock_unlock(const char *n) { releases++; return 0; }
 static const u8 g_bright_pct[6] = { 10, 30, 50, 70, 85, 100 };
 static u8 g_bright_idx = 2, photo_clock_released, photo_dimmed;
 static volatile u8 g_on_update_scr, g_charge_active, g_warn_active, g_badge_locked, g_badge_update_active, g_badge_idle_slow;
 volatile u8 g_ble_want_on = 1; volatile u16 g_badge_home_hold_ms;
-static void photo_resume(void) { if (photo_dimmed) { photo_dimmed = 0; lcd_drv_backlight_ctrl(g_bright_pct[g_bright_idx]); } }
+static void photo_resume(void) { photo_clock_released = 0; if (photo_dimmed) { photo_dimmed = 0; lcd_drv_backlight_ctrl(g_bright_pct[g_bright_idx]); } }
+static int warns; static void badge_warn_show(const char *t) { warns++; }
 static int badge_ble_battery_gate(void) { return 0; }
 static int ble_offs, ble_ons; static void ble_on(void) { ble_ons++; } static void ble_off(void) { ble_offs++; g_ble_want_on = 0; }
 static void update_open_cb(lv_event_t *e) { update_open++; }
@@ -108,7 +105,7 @@ int main(int argc, char **argv)
     g_tony_clock_word = 9 << 12 | 41 << 6; g_tony_clock_ms = now; tap(120, 120); shot("05-panel-clock");
     tap(169, 122); CHECK(g_bright_idx == 3 && g_tpage == TONY_PAGE_SHADE); tap(169, 122); tap(169, 122); tap(169, 122); CHECK(g_bright_idx == 0 && backlight == 10); tap(169, 122); tap(169, 122); CHECK(g_bright_idx == 2);
     run(2500); CHECK(ncfg == OB_SET_N + 2 && cfg[1] == 2 && cfg[6] == 0);
-    tap(169, 166); CHECK(g_tpage == TONY_PAGE_SETTINGS); run(300); shot("06-settings"); heap("settings");
+    tap(88, 207); CHECK(g_tpage == TONY_PAGE_SETTINGS); run(300); shot("06-settings"); heap("settings");
     tap(120, 65); CHECK(ob_set[OB_BRIGHT] == 3); for (int i = 0; i < 5; i++) tap(120, 65); CHECK(ob_set[OB_BRIGHT] == 2);
     drag(120, 200, 120, 40); drag(120, 200, 120, 20); drag(120, 200, 120, 20); shot("07-settings-end"); CHECK(g_tpage == TONY_PAGE_SETTINGS);
     tony_show_page(TONY_PAGE_ABOUT); run(400); CHECK(g_tpage == TONY_PAGE_ABOUT); shot("08-about"); heap("about");
@@ -117,7 +114,7 @@ int main(int argc, char **argv)
 
     /* The lock notice leaves the picture visible: compare a row above it. */
     static u16 row[240]; tony_media_select(0); tony_show_gallery(); run(300); memcpy(row, panel + 60 * 240, 480);
-    tap(120, 120); tap(71, 166); CHECK(g_tony_touch_locked && g_tpage == TONY_PAGE_GALLERY); run(100); shot("10-locked"); CHECK(!memcmp(row, panel + 60 * 240, 480));
+    tap(120, 120); tap(169, 166); CHECK(g_tony_touch_locked && g_tpage == TONY_PAGE_GALLERY); run(100); shot("10-locked"); CHECK(!memcmp(row, panel + 60 * 240, 480));
     run(3000); CHECK(tony_gallery_owns_panel()); tap(120, 120); CHECK(g_tpage == TONY_PAGE_GALLERY); hold(120, 120, 1000); CHECK(g_tpage == TONY_PAGE_GALLERY);
     run(3000); g_badge_home_hold_ms = 900; run(50); shot("11-unlocking"); CHECK(!memcmp(row, panel + 60 * 240, 480)); g_badge_home_hold_ms = 0; tony_touch_unlock(); run(1500); CHECK(tony_gallery_owns_panel() && !g_tony_touch_locked);
     g_badge_home_hold_ms = 200; run(50); CHECK(tony_gallery_owns_panel()); g_badge_home_hold_ms = 900; run(50); CHECK(!tony_gallery_owns_panel()); shot("12-locking");
@@ -136,18 +133,32 @@ int main(int argc, char **argv)
     tony_touch_lock(); at = g_tgallery_idx; run(5600); CHECK(g_tony_touch_locked && g_tgallery_idx != at && tony_gallery_owns_panel()); tony_touch_unlock(); run(1000);
     tap(120, 120); CHECK(g_tpage == TONY_PAGE_SHADE); at = g_tgallery_idx; run(7000); CHECK(g_tgallery_idx == at); tony_show_gallery(); run(5600); CHECK(g_tgallery_idx != at);
     p[0] = OB_SLIDE; p[1] = 0; CHECK(!cmd(OB_SET, p, 2)); at = g_tgallery_idx; run(9000); CHECK(g_tgallery_idx == at && cfg[1 + OB_SLIDE] == 0); tony_media_select(0); tony_show_gallery();
-    tap(120, 120); tap(120, 208); CHECK(g_tpage == TONY_PAGE_POWER); shot("16-power"); tap(120, 187); CHECK(g_tpage == TONY_PAGE_SHADE); tony_show_gallery(); run(300);
+    tap(120, 120); tap(152, 207); CHECK(g_tpage == TONY_PAGE_POWER); shot("16-power"); tap(120, 187); CHECK(g_tpage == TONY_PAGE_SHADE); tony_show_gallery(); run(300);
     /* Bluetooth: the button changes it, the choice is saved, and it comes back the same. */
     tap(120, 120); tap(71, 122); CHECK(!g_ble_want_on && g_tony_ble_req == 1); run(600); shot("09-bluetooth-off"); run(2500); CHECK(cfg[6] == 1);
     ob_ble_off = 0; g_ble_want_on = 1; ble_ons = ble_offs = 0; CHECK(ob_settings_load() && ob_ble_off); tony_ble_restore(); CHECK(!g_ble_want_on && ble_offs == 1 && !ble_ons);
     tap(71, 122); CHECK(g_ble_want_on && g_tony_ble_req == 2); conn = 1; run(600); shot("09-bluetooth-linked"); conn = 0; run(2500); CHECK(cfg[6] == 0);
     CHECK(ob_settings_load() && !ob_ble_off); tony_ble_restore(); CHECK(g_ble_want_on && ble_ons == 1); tony_show_gallery(); run(300);
     /* The badge hangs up when asked, or after three silent minutes. */
-    CHECK(!tony_link_should_drop()); conn = 1; CHECK(!tony_link_should_drop()); now += 170000; CHECK(!tony_link_should_drop()); cmd(OB_INFO, p, 0); CHECK(last_sent[9] == 3);
+    CHECK(!tony_link_should_drop()); conn = 1; CHECK(!tony_link_should_drop()); now += 170000; CHECK(!tony_link_should_drop()); cmd(OB_INFO, p, 0); CHECK(last_sent[9] == 4);
     now += 170000; CHECK(!tony_link_should_drop()); now += 11000; CHECK(tony_link_should_drop()); conn = 0; CHECK(!tony_link_should_drop());
     conn = 1; CHECK(!tony_link_should_drop()); p[0] = 0; CHECK(cmd(OB_BYE, p, 1) == OB_BAD); p[0] = 0x55; CHECK(!cmd(OB_BYE, p, 1)); CHECK(!tony_link_should_drop()); now += 250; CHECK(tony_link_should_drop()); conn = 0; tony_link_should_drop();
     /* Full-screen messages. */
-    g_tony_find_active = 1; run(300); CHECK(g_tpage == TONY_PAGE_FIND && beeps); shot("17-find"); tap(120, 120); CHECK(g_tpage == TONY_PAGE_GALLERY && !g_tony_find_active);
+/* Find badge is acknowledged and does nothing. */
+    { u8 f[] = { 0xCD, 0, 6, 0x12, 1, 11, 0, 1, 1 }; nsent = 0; tony_fitpro_rx(f, 9); CHECK(last_sent[0] == 0xDC); run(300); CHECK(g_tpage == TONY_PAGE_GALLERY); }
+    /* Slideshow button: off, on again at the same speed. Between changes a still rests the clock but stays bright. */
+    ob_set[OB_SLIDE] = 4; ob_set[OB_SLEEP] = 2; tony_setting_apply(); tony_media_select(0); tony_show_gallery(); tap(120, 120); shot("17-panel-slides"); tap(71, 166); CHECK(!ob_set[OB_SLIDE]); tap(71, 166); CHECK(ob_set[OB_SLIDE] == 4);
+    tap(120, 45); CHECK(g_tpage == TONY_PAGE_GALLERY); run(12000); CHECK(photo_clock_released && !photo_dimmed && g_tgallery_idx == 0);
+    ob_set[OB_SLIDE] = 0; run(500); CHECK(photo_dimmed); ob_set[OB_SLEEP] = 0; tony_setting_apply(); photo_resume();
+    /* Low battery: told once at 15% and once at 5%, never on the charger. */
+    pct = 16; run(500); CHECK(tony_gallery_owns_panel()); pct = 15; run(300); CHECK(!tony_gallery_owns_panel()); shot("24-low-battery"); CHECK(!memcmp(row, panel + 60 * 240, 480));
+    run(4500); CHECK(tony_gallery_owns_panel()); pct = 12; run(500); CHECK(tony_gallery_owns_panel()); pct = 5; run(300); CHECK(!tony_gallery_owns_panel()); shot("25-battery-empty"); run(4500);
+    charging = 1; run(500); CHECK(tony_gallery_owns_panel()); warns = power_off = 0; tony_pwr_off_cb(NULL); CHECK(warns == 1 && !power_off); charging = 0; pct = 78; tony_touch_lock(); run(100); shot("26-locked-after-battery"); tony_touch_unlock(); run(1500);
+    /* Bluetooth auto-off: not while linked, saved once it happens. */
+    g_ble_want_on = 1; ob_ble_off = 0; CHECK(!tony_ble_idle_off()); now += 4000000; CHECK(!tony_ble_idle_off()); ob_set[OB_BLE_IDLE] = 1; CHECK(!tony_ble_idle_off());
+    conn = 1; now += 700000; CHECK(!tony_ble_idle_off()); conn = 0; CHECK(!tony_ble_idle_off()); now += 599000; CHECK(!tony_ble_idle_off()); now += 2000; CHECK(tony_ble_idle_off() && ob_ble_off); ob_ble_off = 0; run(2500); 
+    /* An L12 record keeps everything except the old volume. */
+    { u8 old[7] = { 3, 4, 5, 1, 2, 1, 1 }; memcpy(cfg, old, 7); ncfg = 7; CHECK(ob_settings_load() && ob_set[0] == 4 && !ob_set[1] && ob_set[2] == 1 && ob_set[3] == 2 && ob_set[4] == 1 && ob_ble_off); u8 def[5] = { 2, 0, 0, 0, 0 }; memcpy((void *)ob_set, def, 5); ob_ble_off = 0; g_ble_want_on = 1; tony_setting_apply(); run(1500); }
     lv_obj_t *upd = lv_obj_create(NULL); tony_update_notice(upd, 0); lv_scr_load(upd); g_on_update_scr = 1; run(300); shot("18-update-ready");
     g_badge_btn_ev = 0; tap(120, 200); CHECK(g_badge_btn_ev == 2); g_badge_btn_ev = 0;
     tony_update_notice(upd, 1); run(300); shot("19-updating"); tap(120, 200); CHECK(!g_badge_btn_ev);

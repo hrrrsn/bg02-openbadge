@@ -56,7 +56,7 @@ Same frame as above. Replies use the same module and command, are split into not
 | `3` delete | `seq u32`, index | new `seq u32` |
 | `4` order | `seq u32`, one current index per place | new `seq u32` |
 | `5` read | `seq u32`, index, offset `u32`, length `u16` (max 480), notification size (20 to 240) | index, offset `u32`, data |
-| `6` get settings | none | count, then brightness, volume, screen off, slideshow, auto-lock |
+| `6` get settings | none | count, then brightness, Bluetooth auto-off, screen off, slideshow, auto-lock |
 | `7` set | setting number, value | as `6` |
 | `9` disconnect | `0x55` | none; the badge hangs up after 0.2 s and becomes visible again |
 | `8` update mode | `0x55` | none; the badge disconnects and shows the Update screen |
@@ -64,6 +64,8 @@ Same frame as above. Replies use the same module and command, are split into not
 API version 2 (L6 and later): slideshow value `0` is off, `1` to `6` are 3, 5, 10, 30, 60 and 300 seconds. API version 1 had no off value.
 
 API version 3 (L12) adds command 9. The badge also hangs up after three minutes without traffic.
+
+API version 4 (L13): setting 1 is Bluetooth auto-off (`0` never, `1` after 10 minutes, `2` after 30 minutes without a connection). It was the volume before. Uploads also work while charging, and find badge is acknowledged but does nothing.
 
 ## Status and console (`7E400005`)
 
