@@ -33,6 +33,7 @@ int syscfg_read(u16 i, void *b, u16 n) { if (n > ncfg) return 0; memcpy(b, cfg, 
 int syscfg_write(u16 i, const void *b, u16 n) { memcpy(cfg, b, n); return ncfg = n; }
 void wdt_clear(void) {} u8 get_charge_online_flag(void) { return charging; } u8 get_vbat_percent(void) { return pct; }
 u16 get_vbat_value(void) { return 3987; } u8 bt_rcsp_ble_conn_num(void) { return conn; }
+static u8 full; u8 get_charge_full_flag(void) { return full; }
 static u16 ax, ay, ax2, ay2;
 void lcd_set_draw_area(u16 a, u16 b, u16 c, u16 d) { ax = a; ax2 = b; ay = c; ay2 = d; }
 void lcd_draw_kistart(u8 *b, u16 x, u16 x2, u16 y, u16 y2) { u16 *p = (u16 *)b; for (int j = y; j <= y2; j++) for (int i = x; i <= x2; i++) panel[j * 240 + i] = *p++; }
@@ -154,6 +155,11 @@ int main(int argc, char **argv)
     pct = 16; run(500); CHECK(tony_gallery_owns_panel()); pct = 15; run(300); CHECK(!tony_gallery_owns_panel()); shot("24-low-battery"); CHECK(!memcmp(row, panel + 60 * 240, 480));
     run(4500); CHECK(tony_gallery_owns_panel()); pct = 12; run(500); CHECK(tony_gallery_owns_panel()); pct = 5; run(300); CHECK(!tony_gallery_owns_panel()); shot("25-battery-empty"); run(4500);
     charging = 1; run(500); CHECK(tony_gallery_owns_panel()); warns = power_off = 0; tony_pwr_off_cb(NULL); CHECK(warns == 1 && !power_off); charging = 0; pct = 78; tony_touch_lock(); run(100); shot("26-locked-after-battery"); tony_touch_unlock(); run(1500);
+    /* The charge pill sits on stills and on clips, follows the level, and goes when unplugged. */
+    { static u16 was[57600]; tony_media_select(0); tony_show_gallery(); run(300); memcpy(was, panel, sizeof was);
+      charging = 1; pct = 57; run(300); CHECK(tony_gallery_owns_panel() && memcmp(was + 202 * 240, panel + 202 * 240, 22 * 480) && !memcmp(was, panel, 202 * 480) && !memcmp(was + 224 * 240, panel + 224 * 240, 16 * 480)); shot("27-charging");
+      pct = 100; full = 1; run(300); shot("28-charged"); tony_media_select(2); tony_show_gallery(); run(700); CHECK(!strcmp(g_tony_pill, LV_SYMBOL_CHARGE " Full")); shot("29-charging-video");
+      tony_media_select(0); tony_show_gallery(); charging = full = 0; pct = 78; run(300); CHECK(!memcmp(was, panel, sizeof was)); }
     /* Bluetooth auto-off: not while linked, saved once it happens. */
     g_ble_want_on = 1; ob_ble_off = 0; CHECK(!tony_ble_idle_off()); now += 4000000; CHECK(!tony_ble_idle_off()); ob_set[OB_BLE_IDLE] = 1; CHECK(!tony_ble_idle_off());
     conn = 1; now += 700000; CHECK(!tony_ble_idle_off()); conn = 0; CHECK(!tony_ble_idle_off()); now += 599000; CHECK(!tony_ble_idle_off()); now += 2000; CHECK(tony_ble_idle_off() && ob_ble_off); ob_ble_off = 0; run(2500); 

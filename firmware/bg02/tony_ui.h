@@ -252,6 +252,23 @@ static void tony_lock_card_set(u32 col, const char *ttl, const char *sub, int bw
     lv_obj_clear_flag(g_tlock_body, LV_OBJ_FLAG_HIDDEN);
 }
 
+/* Charge level on the picture while the badge is plugged in. */
+static void tony_charge_pill(void)
+{
+    extern u8 get_charge_full_flag(void);
+    char t[sizeof(g_tony_pill)] = "";
+    u8 full = get_charge_full_flag(), pct = get_vbat_percent();
+    if (get_charge_online_flag()) {
+        if (full) { snprintf(t, sizeof(t), LV_SYMBOL_CHARGE " Full"); }
+        else { snprintf(t, sizeof(t), LV_SYMBOL_CHARGE " %u%%", pct > 100 ? 100U : (unsigned)pct); }
+    }
+    if (!strcmp(t, g_tony_pill)) { return; }
+    strcpy(g_tony_pill, t);
+    g_tony_pill_col = full ? 0x38BDF8 : 0x4ADE80;
+    photo_resume();
+    g_tmedia_need_draw = 1;
+}
+
 /* Once at 15% and once at 5%, over the picture, for four seconds. */
 static void tony_battery_notice(void)
 {
@@ -928,6 +945,7 @@ static void tony_ui_timer_cb(lv_timer_t *t)
             else { tony_lock_card_hide(1); }
         }
         tony_battery_notice();
+        tony_charge_pill();
         if (g_tlock_hide_ms && (int)(timer_get_ms() - g_tlock_hide_ms) >= 0) {
             tony_lock_card_hide(1);
         }

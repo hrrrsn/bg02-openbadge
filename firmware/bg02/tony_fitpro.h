@@ -19,7 +19,7 @@
 #include <string.h>
 #include "src/extra/libs/sjpg/tjpgd.h"
 
-#define OB_VERSION        "L13"
+#define OB_VERSION        "L14"
 #define TONY_SECTOR       4096UL
 #define TONY_DIR_ADDR_A   0x1A4000UL
 #define TONY_DIR_ADDR_B   0x1A5000UL
@@ -815,9 +815,51 @@ static size_t tony_jpg_in(JDEC *jd, uint8_t *buf, size_t nbyte)
     return nbyte;
 }
 
+/* A small pill near the bottom of the picture, for the charge level. It is drawn into
+ * each strip before that goes to the panel, so it never flickers over an animation. */
+#define TONY_PILL_Y 202
+#define TONY_PILL_H 22
+static char g_tony_pill[12];            /* empty = none */
+static u32  g_tony_pill_col;
+
+static void tony_pill_stamp(u16 *px, int top, int h)
+{
+    if (!g_tony_pill[0] || top + h <= TONY_PILL_Y || top >= TONY_PILL_Y + TONY_PILL_H) { return; }
+    const lv_font_t *f = LV_FONT_DEFAULT;
+    lv_color_t bg = lv_color_black(), fg = lv_color_hex(g_tony_pill_col);
+    int w = lv_txt_get_width(g_tony_pill, strlen(g_tony_pill), f, 0, LV_TEXT_FLAG_NONE) + 22;
+    int x0 = 120 - w / 2, r = TONY_PILL_H / 2;
+    for (int y = 0; y < TONY_PILL_H; y++) {
+        int row = TONY_PILL_Y + y - top, in = 0, dy = 2 * y - (TONY_PILL_H - 1);
+        if (row < 0 || row >= h) { continue; }
+        while (in < r && (2 * (r - in) - 1) * (2 * (r - in) - 1) + dy * dy > 4 * r * r) { in++; }
+        for (int x = x0 + in; x < x0 + w - in; x++) { px[row * 240 + x] = bg.full; }
+    }
+    int x = x0 + 11, line = TONY_PILL_Y + (TONY_PILL_H - f->line_height) / 2;
+    for (u32 i = 0, c; (c = _lv_txt_encoded_next(g_tony_pill, &i)) != 0;) {
+        lv_font_glyph_dsc_t g;
+        if (!lv_font_get_glyph_dsc(f, &g, c, 0)) { continue; }
+        const u8 *bm = lv_font_get_glyph_bitmap(g.resolved_font ? g.resolved_font : f, c);
+        int gy = line + f->line_height - f->base_line - g.box_h - g.ofs_y;
+        u32 max = (1U << g.bpp) - 1;
+        for (int y = 0; bm && y < g.box_h; y++) {
+            int row = gy + y - top;
+            if (row < 0 || row >= h) { continue; }
+            for (int k = 0; k < g.box_w; k++) {
+                u32 bit = (u32)(y * g.box_w + k) * g.bpp;
+                u32 a = (bm[bit >> 3] >> (8 - g.bpp - (bit & 7))) & max;
+                int xx = x + g.ofs_x + k;
+                if (a && xx >= 0 && xx < 240) { px[row * 240 + xx] = lv_color_mix(fg, bg, (u8)(a * 255 / max)).full; }
+            }
+        }
+        x += g.adv_w;
+    }
+}
+
 static void tony_flush_strip(tony_jpg_src_t *s)
 {
     if (!s->strip || s->strip_y < 0 || s->strip_h <= 0) { return; }
+    tony_pill_stamp(s->strip, s->strip_y, s->strip_h);
     int y2 = s->strip_y + s->strip_h - 1;
     if (y2 >= 240) { y2 = 239; }
     lcd_wait_busy();
