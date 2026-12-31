@@ -4,12 +4,33 @@ Open firmware for the BG02 round e-badge, a cheap 240×240 Bluetooth badge, and 
 
 ![Quick settings, settings, charging and power off on the badge](docs/images/badge.png)
 
-- Shows JPEG pictures and MJPEG animations, up to 24 items in 756 KiB, with a slideshow
-- Badge Studio sends pictures, GIFs and videos with crop and trim, sorts the gallery, changes settings and updates the firmware
-- Works while charging, with a charge display
-- Swipe down or tap for quick settings; hold Home to lock the touch screen; hold Power to turn off
+## Features
+
+**More room for pictures**
+- 756 KiB of storage for up to 24 pictures and animations. Tony E-Badge, which this is based on, has 208 KiB for up to 6. The extra space comes from replacing the factory graphics.
+- The gallery index is kept in two copies, so an interrupted upload does not lose what is already there.
+
+**Pictures, GIFs and video**
+- Send pictures, GIFs or video clips from Badge Studio, with crop, zoom, trim and a choice of frame rate. It converts them for the badge in your browser.
+- The slideshow changes every 3 seconds to 5 minutes, and lets each animation finish first.
+
+**Badge Studio**
+- Runs in Chrome or Edge over Bluetooth.
+- See what is on the badge, drag to reorder, delete, and check free space.
+- Change settings, and update the firmware wirelessly.
 
 ![Badge Studio](docs/images/studio.png)
+
+**On the badge**
+- Quick settings for Bluetooth, brightness, slideshow, lock and power: swipe down or tap.
+- Hold Home to lock the touch screen, or let it lock itself after 10 seconds. Hold Power to turn off.
+- Keeps working while it charges, and shows the charge level.
+
+**Battery**
+- Screen off after 20 seconds, 1 minute or 5 minutes, and Bluetooth off after 10 or 30 minutes without a connection. Both are optional.
+- A built-in [battery test](docs/PROTOCOL.md#battery-test-v1020) records the voltage over a full discharge.
+
+There are no games, flashlight or sounds. They were removed to keep the firmware small and simple.
 
 > [!WARNING]
 > This can brick your badge, and there is no way back to the factory firmware over Bluetooth. Uploads overwrite the factory graphics. Only use it on a **BG02, board LJ733_MB_V1.5, 2 MiB flash, chip key 0xB165**, with factory firmware V35922. The Bluetooth name alone does not prove you have one. At your own risk.
