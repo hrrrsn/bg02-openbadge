@@ -738,7 +738,7 @@ index 28f0935..31607f7 100644
  /*GIF decoder library*/
  #define LV_USE_GIF 0
 diff --git a/SDK/apps/common/ui/lvgl_v8/lvgl_main.c b/SDK/apps/common/ui/lvgl_v8/lvgl_main.c
-index 2b1521c..2b4904f 100644
+index 2b1521c..6564893 100644
 --- a/SDK/apps/common/ui/lvgl_v8/lvgl_main.c
 +++ b/SDK/apps/common/ui/lvgl_v8/lvgl_main.c
 @@ -46,6 +46,7 @@ static u16 lvgl_timeout_id = 0;
@@ -1311,7 +1311,7 @@ index 2b1521c..2b4904f 100644
      kp_set_menu();
  }
 +#ifdef CONFIG_BADGE_BOARD_BG02
-+#include "openbadge_ui.h"
++#include "openbadge/openbadge.h"
 +#endif
  #endif
  
@@ -1609,7 +1609,7 @@ index 64508b8..fd187d2 100644
  }
  #endif
 diff --git a/SDK/apps/common/ui/lvgl_v8/porting/lv_port_indev.c b/SDK/apps/common/ui/lvgl_v8/porting/lv_port_indev.c
-index 8d925de..23b2102 100644
+index 8d925de..7bbfd7a 100644
 --- a/SDK/apps/common/ui/lvgl_v8/porting/lv_port_indev.c
 +++ b/SDK/apps/common/ui/lvgl_v8/porting/lv_port_indev.c
 @@ -140,6 +140,10 @@ void lv_port_indev_init(void)
@@ -1688,7 +1688,7 @@ index 8d925de..23b2102 100644
 -            if (pressed == KEY_AD_NUM0) {
 -                g_badge_btn_ev = held >= BADGE_BTN_LOCK_MS ? 3 : 1;
 +            if (pressed == KEY_AD_NUM1) {
-+                /* Power, short: event 1. Longer holds are the power-off countdown (openbadge_ui.h). */
++                /* Power, short: event 1. Longer holds are the power-off countdown (openbadge/ui.h). */
 +                g_badge_btn_ev = held < 500UL ? 1 : 0;
                  if (g_badge_btn_ev == 1 && focused) {
                      emit = LV_KEY_ENTER;

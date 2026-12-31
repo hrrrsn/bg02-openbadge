@@ -1,4 +1,4 @@
-/* Runs the real openbadge_ui.h against the real LVGL on a PC. See ui_sim.py. */
+/* Runs the real openbadge.h against the real LVGL on a PC. See ui_sim.py. */
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -57,7 +57,7 @@ static int ble_offs, ble_ons; static void ble_on(void) { ble_ons++; } static voi
 static void update_open_cb(lv_event_t *e) { update_open++; }
 static void bg02_request_power_off(void) { power_off++; }
 static void badge_lock_enter(void) { g_badge_locked = 1; } static void badge_lock_wake(void);
-#include "openbadge_ui.h"
+#include "openbadge.h"
 static void badge_lock_wake(void) { g_badge_locked = 0; lv_disp_trig_activity(NULL); ob_show_gallery(); }
 
 #define CHECK(x) do { if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); exit(1); } } while (0)

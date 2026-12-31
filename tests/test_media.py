@@ -2,8 +2,6 @@
 """Compile the media store and upload receiver against simulated NOR flash."""
 import pathlib, subprocess, tempfile
 root = pathlib.Path(__file__).resolve().parents[1]
-src = (root / 'firmware/openbadge_core.h').read_text()
-src = src[:src.index('/* --- Direct-to-LCD')].replace('#include "src/extra/libs/sjpg/tjpgd.h"', '') + '\n#endif\n'
 main = r'''
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,7 +12,10 @@ typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef int8_t s
 static u32 now; static u32 timer_get_ms(void){return now;}
 static u8 sent[2048]; static int nsent,maxpkt;
 static void ble_op_att_send_data(u16 h,u8*d,u16 n,int op){(void)h;(void)op;if(nsent+n<=(int)sizeof sent)memcpy(sent+nsent,d,n);nsent+=n;if(n>maxpkt)maxpkt=n;}
+#include "common.h"
+#include "settings.h"
 #include "media.h"
+#include "protocol.h"
 static u8 fl[0x200000], orig[0x200000]; static int erases, fail_at=-1;
 #define CHECK(x) do{if(!(x)){printf("FAIL line %d: %s\n",__LINE__,#x);exit(1);}}while(0)
 static int allowed(u32 a){return (a>=0x104000&&a<0x18D000)||(a>=0x1A4000&&a<0x1DA000);}
@@ -112,8 +113,8 @@ int main(void){
 '''
 with tempfile.TemporaryDirectory() as d:
     d = pathlib.Path(d)
-    (d / 'media.h').write_text(src); (d / 't.c').write_text(main)
-    build = ['cc', '-g', '-w', '-I', d, d / 't.c', '-o', d / 't']
+    (d / 't.c').write_text(main)
+    build = ['cc', '-g', '-w', '-I', root / 'firmware', d / 't.c', '-o', d / 't']
     # Sanitizer runtimes are optional on some distros.
     if subprocess.run(build + ['-fsanitize=address,undefined'], capture_output=True).returncode:
         print('note: sanitizers unavailable')
