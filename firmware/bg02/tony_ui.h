@@ -61,6 +61,7 @@ static lv_obj_t *g_empty_gallery, *g_tscr_gal, *g_tscr_shade;
 static lv_obj_t *g_tdel, *g_tscr_set, *g_tscr_pwr, *g_tscr_find;
 static lv_obj_t *g_tlbl_gal_rx, *g_tlbl_shade_clk;
 static lv_obj_t *g_tlbl_shade_bat, *g_tlbl_shade_br, *g_tbar_shade_bat;
+static lv_obj_t *g_tbtn_shade_ble;
 static lv_obj_t *g_tlock_card, *g_tlock_shackle, *g_tlock_body;
 static lv_obj_t *g_tlbl_lock_ttl, *g_tlbl_lock_sub, *g_tbar_lock;
 static lv_obj_t *g_tbad;                 /* "Can't display" cover */
@@ -114,6 +115,16 @@ static void tony_show_settings(void) { tony_show_page_raw(TONY_PAGE_SETTINGS, 0)
 static void tony_set_refresh(void);
 
 
+static void tony_ble_refresh(void)
+{
+    u8 on = g_ble_want_on, conn = bt_rcsp_ble_conn_num() ? 1 : 0;
+    if (!g_tbtn_shade_ble) { return; }
+    lv_obj_set_style_bg_color(g_tbtn_shade_ble, lv_color_hex(!on ? 0x1E293B : conn ? 0x0B2F26 : 0x172554), 0);
+    lv_obj_set_style_border_color(g_tbtn_shade_ble, lv_color_hex(!on ? 0x475569 : conn ? 0x4ADE80 : 0x38BDF8), 0);
+    lv_label_set_text(lv_obj_get_child(g_tbtn_shade_ble, 0),
+        !on ? LV_SYMBOL_BLUETOOTH " Off" : conn ? LV_SYMBOL_BLUETOOTH " Linked" : LV_SYMBOL_BLUETOOTH " On");
+}
+
 static void tony_ble_toggle_cb(lv_event_t *e)
 {
     if (e && !tony_page_ready()) { return; }
@@ -128,7 +139,18 @@ static void tony_ble_toggle_cb(lv_event_t *e)
         g_ble_want_on = 1;
         g_tony_ble_req = 2;
     }
-    tony_set_refresh();
+    ob_ble_off = !g_ble_want_on;
+    ob_set_dirty = 1;
+    ob_set_ms = now;
+    tony_ble_refresh();
+}
+
+/* Bluetooth as the user left it: after a start, a charge or a cancelled update. */
+static void tony_ble_restore(void)
+{
+    g_tony_superband_mode = 1;
+    if (ob_ble_off) { ble_off(); g_ble_want_on = 0; }
+    else { g_ble_want_on = 1; ble_on(); }
 }
 
 static void tony_refresh_shade(void)
@@ -154,6 +176,7 @@ static void tony_refresh_shade(void)
         lv_obj_set_style_bg_color(g_tbar_shade_bat, lv_color_hex(bcol), 0);
     }
 
+    tony_ble_refresh();
     if (g_tlbl_shade_br) {
         lv_label_set_text_fmt(g_tlbl_shade_br, LV_SYMBOL_EYE_OPEN " %u%%",
             (unsigned)g_bright_pct[g_bright_idx]);
@@ -391,7 +414,7 @@ static void tony_settings_flush(void)
     if (get_vm_ram_storage_enable() || get_vm_ram_storage_in_irq_enable()) { vm_flush2flash(0); }
 }
 
-enum { ROW_VOL = OB_VOL, ROW_BLE = OB_SET_N, ROW_UPDATE, ROW_ABOUT, ROW_FW, ROW_BAT,
+enum { ROW_VOL = OB_VOL, ROW_UPDATE = OB_SET_N, ROW_ABOUT, ROW_FW, ROW_BAT,
        ROW_SPACE, ROW_ITEMS, ROW_UP, ROW_ADDR, ROW_BACK, ROW_N };
 static lv_obj_t *g_tset_val[ROW_N];
 
@@ -420,7 +443,6 @@ static void tony_set_refresh(void)
     tony_set_text(OB_SLEEP, "%s", slp[ob_set[OB_SLEEP]]);
     tony_set_text(OB_SLIDE, "%s", sld[ob_set[OB_SLIDE]]);
     tony_set_text(OB_AUTOLOCK, "%s", ob_set[OB_AUTOLOCK] ? "10 s" : "Off");
-    tony_set_text(ROW_BLE, "%s", !g_ble_want_on ? "Off" : bt_rcsp_ble_conn_num() ? "Linked" : "On");
     tony_set_text(ROW_FW, "OpenBadge %s", OB_VERSION);
     tony_set_text(ROW_BAT, "%u%%  %u.%02u V", (unsigned)get_vbat_percent(), mv / 1000, mv % 1000 / 10);
     tony_set_text(ROW_SPACE, "%u KB free", (unsigned)(tony_media_free_bytes() / 1024UL));
@@ -437,7 +459,6 @@ static void tony_row_cb(lv_event_t *e)
     if (!tony_page_ready()) { return; }
     u8 row = (u8)(size_t)lv_event_get_user_data(e);
     if (row < OB_SET_N) { tony_setting_cycle(row); }
-    else if (row == ROW_BLE) { tony_ble_toggle_cb(e); }
     else if (row == ROW_UPDATE) { tony_open_update(e); return; }
     else if (row == ROW_ABOUT) { tony_show_page(TONY_PAGE_ABOUT); return; }
     else if (row == ROW_BACK) { tony_go_back(); return; }
@@ -452,7 +473,7 @@ static void tony_list_open(u8 about)
     static const row_t set_rows[] = {
         { 0xFF, LV_SYMBOL_SETTINGS "  Settings" },
         { OB_BRIGHT, "Brightness" }, { OB_VOL, "Volume" }, { OB_SLIDE, "Slideshow" },
-        { OB_SLEEP, "Screen off" }, { OB_AUTOLOCK, "Auto-lock" }, { ROW_BLE, "Bluetooth" },
+        { OB_SLEEP, "Screen off" }, { OB_AUTOLOCK, "Auto-lock" },
         { ROW_UPDATE, "Update firmware" }, { ROW_ABOUT, "About" },
         { ROW_BACK, "Back" },
     };
@@ -1135,14 +1156,14 @@ static void tony_ui_build(void)
     lv_obj_align(g_tlbl_shade_bat, LV_ALIGN_TOP_MID, 0, 64);
     g_tbar_shade_bat = tony_mk_bar(g_tscr_shade, 86, 120, 5, 0x4ADE80);
 
-    lv_obj_t *sbr = tony_mk_tile(g_tscr_shade, -49, 104, 92, 38, 0x2E230B, 0xFACC15, LV_SYMBOL_EYE_OPEN " 70%", tony_set_br_cb, NULL);
+    g_tbtn_shade_ble = tony_mk_tile(g_tscr_shade, -49, 104, 92, 38, 0x172554, 0x38BDF8, "", tony_ble_toggle_cb, NULL);
+    lv_obj_t *sbr = tony_mk_tile(g_tscr_shade, 49, 104, 92, 38, 0x2E230B, 0xFACC15, LV_SYMBOL_EYE_OPEN " 70%", tony_set_br_cb, NULL);
     g_tlbl_shade_br = lv_obj_get_child(sbr, 0);
-    lv_obj_t *lk = tony_mk_tile(g_tscr_shade, 49, 104, 92, 38, 0x0B2F26, 0x38AE82, "Lock", tony_lock_cb, NULL);
+    lv_obj_t *lk = tony_mk_tile(g_tscr_shade, -49, 148, 92, 38, 0x0B2F26, 0x38AE82, "Lock", tony_lock_cb, NULL);
     lv_obj_align(lv_obj_get_child(lk, 0), LV_ALIGN_CENTER, 9, 0);
     tony_mk_padlock(lk, -21, 0, 1, 0xFFFFFF, NULL, NULL);
-    tony_mk_tile(g_tscr_shade, -49, 148, 92, 38, 0x1E1B4B, 0x818CF8, "Settings", tony_open_page_cb, (void *)TONY_PAGE_SETTINGS);
-    tony_mk_tile(g_tscr_shade,  49, 148, 92, 38, 0x3B1219, 0xEF5664, LV_SYMBOL_POWER " Power", tony_open_page_cb, (void *)TONY_PAGE_POWER);
-    tony_mk_tile(g_tscr_shade,   0, 196, 92, 26, 0x1E293B, 0x475569, LV_SYMBOL_UP " Close", tony_shade_cb, NULL);
+    tony_mk_tile(g_tscr_shade,  49, 148, 92, 38, 0x1E1B4B, 0x818CF8, "Settings", tony_open_page_cb, (void *)TONY_PAGE_SETTINGS);
+    tony_mk_tile(g_tscr_shade,   0, 193, 92, 30, 0x3B1219, 0xEF5664, LV_SYMBOL_POWER " Power", tony_open_page_cb, (void *)TONY_PAGE_POWER);
 
     /* 8. Settings is built when opened: see tony_list_open. */
 

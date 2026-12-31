@@ -76,7 +76,7 @@ static void openbadge(void){
  CHECK(!ob_settings_load());CHECK(ob(6,p,0)==0&&sent[9]==OB_SET_N);
  p[0]=OB_SLIDE;p[1]=4;CHECK(ob(7,p,2)==0&&sent[10+OB_SLIDE]==4&&ob_set_apply);p[1]=7;CHECK(ob(7,p,2)==1&&ob_set[OB_SLIDE]==4);p[0]=OB_SET_N;p[1]=0;CHECK(ob(7,p,2)==1);
  ob_set_dirty=1;ob_settings_save();ob_set[OB_SLIDE]=0;CHECK(ob_settings_load()&&ob_set[OB_SLIDE]==4);
- cfg[1+OB_SLIDE]=99;ob_set[OB_SLIDE]=1;CHECK(ob_settings_load()&&ob_set[OB_SLIDE]==1);cfg[0]=1;cfg[1+OB_SLIDE]=4;CHECK(ob_settings_load()&&ob_set[OB_SLIDE]==0);cfg[0]=9;CHECK(!ob_settings_load());
+ cfg[1+OB_SLIDE]=99;ob_set[OB_SLIDE]=1;CHECK(ob_settings_load()&&ob_set[OB_SLIDE]==1);cfg[0]=1;ncfg=6;ob_ble_off=1;cfg[1+OB_SLIDE]=4;CHECK(!ob_ble_off==0&&ob_settings_load()&&ob_set[OB_SLIDE]==0);cfg[0]=9;CHECK(!ob_settings_load());
  p[0]=0;CHECK(ob(8,p,1)==1&&!g_tony_dbg_cmd);p[0]=0x55;CHECK(ob(8,p,1)==0&&g_tony_dbg_cmd==1);CHECK(ob(99,p,0)==1);
  for(int i=4;i<24;i++)CHECK(up(5000,90+i,0)==2);CHECK(ob(2,p,0)==0&&nsent==14+24*11&&maxpkt==20);
 }
