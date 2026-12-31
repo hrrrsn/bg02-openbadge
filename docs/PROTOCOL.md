@@ -69,11 +69,11 @@ API version 4: setting 1 is Bluetooth auto-off (`0` never, `1` after 10 minutes,
 
 ## Status and console (`7E400005`)
 
-A read returns one line of text, refreshed every 250 ms: version, battery, charging, items, free space, page, connections, upload active, asleep (`ZZ`), button voltage and scan count (`AD`), button pin low (`LOW`), display ID (`LCD`), last wake as milliseconds, longest sleep-loop pass and presses (`WAKE`), and uptime in seconds (`UP`). Writes accept `stat`, `log`, `ota`, `reboot`, `clear`, `sleep`, `page N` and the battery test commands below. Except for `log` and `sleep`, a command also wakes a sleeping badge.
+A read returns one line of text, refreshed every 250 ms: version, battery, charging, items, free space, page, picture shown (`PIC`, from 0), connections, upload active, asleep (`ZZ`), button voltage and scan count (`AD`), button pin low (`LOW`), display ID (`LCD`), last wake as milliseconds, longest sleep-loop pass and presses (`WAKE`), and uptime in seconds (`UP`). Writes accept `stat`, `log`, `ota`, `reboot`, `clear`, `sleep`, `page N` and the battery test commands below. Except for `log` and `sleep`, a command also wakes a sleeping badge.
 
 ### Battery test (v1.0.20)
 
-`batt arm` clears the log and arms the test. It starts when the badge is next charged and unplugged: an hour each of a still, a clip and display sleep, repeated until the battery is flat, the badge is plugged in, or 20 hours have passed. Slideshow, screen off and the 20-minute power off are suspended meanwhile. Every 5 minutes the average voltage of the last minute goes to flash. `batt stop` ends it.
+`batt arm` clears the log and arms the test. It starts when the badge is next charged and unplugged: an hour each of a still, a clip and display sleep, repeated until the battery is flat, the badge is plugged in, or 20 hours have passed. Slideshow, screen off and the 20-minute power off are suspended meanwhile. Every 5 minutes the average voltage of the last minute goes to flash. The quick panel shows "Battery test" while it runs. `batt stop` ends it.
 
 `batt 0` to `batt 7` make reads of `7E400005` return a page of the log instead of the status line: `BATT state count first`, then up to 32 records of four hex digits. Bits 13 to 15 are the phase (0 still, 1 clip, 2 sleep, 3 restarted), the rest is millivolts. `batt off` brings the status line back.
 

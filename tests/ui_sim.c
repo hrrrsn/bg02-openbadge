@@ -185,7 +185,7 @@ int main(int argc, char **argv)
     { ob_set[OB_SLIDE] = 1; ob_set[OB_SLEEP] = 1; ob_setting_apply(); SECS(2); CHECK(!ob_bt.state); ob_dbg_rx((u8 *)"batt arm", 8); SECS(30); CHECK(ob_bt.state == BT_ARMED);
       charging = 1; SECS(30); charging = 0; SECS(3); CHECK(ob_bt_running() && g_ob_dir.items[g_tgallery_idx].kind == 2 && !ob_slideshow_running() && !ob_sleep_timeout_ms());
       SECS(3500); CHECK(ob_bt.n == 11 && !g_badge_locked && g_ob_dir.items[g_tgallery_idx].kind == 2); SECS(200); CHECK(ob_bt.n == 12 && g_ob_dir.items[g_tgallery_idx].kind == 1);
-      ob_show_page(OB_PAGE_SHADE); lv_disp_trig_activity(NULL); SECS(10); CHECK(g_tpage == OB_PAGE_SHADE); SECS(30); CHECK(g_tpage == OB_PAGE_GALLERY);
+      ob_show_page(OB_PAGE_SHADE); lv_disp_trig_activity(NULL); SECS(10); CHECK(g_tpage == OB_PAGE_SHADE && !strcmp(lv_label_get_text(g_tlbl_shade_clk), "Battery test")); shot("33-battery-test"); SECS(30); CHECK(g_tpage == OB_PAGE_GALLERY);
       SECS(3600); CHECK(ob_bt.n == 24 && g_badge_locked); badge_lock_wake(); SECS(10); CHECK(!g_badge_locked); SECS(30); CHECK(g_badge_locked); SECS(3600); CHECK(ob_bt.n == 36 && !g_badge_locked && g_ob_dir.items[g_tgallery_idx].kind == 2);
       for (int i = 0; i < 36; i++) CHECK(ob_bt.rec[i] == ((i / 12) << 13 | 3987)); CHECK(!memcmp(btl, &ob_bt, sizeof ob_bt));
       ob_dbg_rx((u8 *)"batt 1", 6); run(300); ob_dbg_snap_tick(); { char t[200] = {0}; ob_dbg_read(0, t, sizeof t); puts(t); CHECK(!strncmp(t, "BATT 3 36 32 4F934F93", 21)); }

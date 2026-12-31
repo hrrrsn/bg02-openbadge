@@ -188,10 +188,11 @@ static void ob_refresh_shade(void)
 {
     char clk[16];
     /* The clock is only known once Badge Studio has set it. */
-    if (g_ob_clock_word) { ob_fmt_clock(clk, sizeof(clk)); }
-    lv_label_set_text(g_tlbl_shade_clk, g_ob_clock_word ? clk : "OpenBadge");
-    lv_obj_set_style_text_font(g_tlbl_shade_clk, g_ob_clock_word ? &lv_font_montserrat_36 : LV_FONT_DEFAULT, 0);
-    lv_obj_align(g_tlbl_shade_clk, LV_ALIGN_TOP_MID, 0, g_ob_clock_word ? 20 : 32);
+    u8 big = g_ob_clock_word && !ob_bt_running();
+    if (big) { ob_fmt_clock(clk, sizeof(clk)); }
+    lv_label_set_text(g_tlbl_shade_clk, big ? clk : ob_bt_running() ? "Battery test" : "OpenBadge");
+    lv_obj_set_style_text_font(g_tlbl_shade_clk, big ? &lv_font_montserrat_36 : LV_FONT_DEFAULT, 0);
+    lv_obj_align(g_tlbl_shade_clk, LV_ALIGN_TOP_MID, 0, big ? 20 : 32);
 
     u8 pct = get_vbat_percent();
     if (pct > 100) { pct = 100; }

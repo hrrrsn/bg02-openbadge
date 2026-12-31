@@ -57,12 +57,12 @@ static void ob_dbg_snap_tick(void)
         return;
     }
     snprintf(ob_snap[next], sizeof(ob_snap[next]),
-        "OPENBADGE " OB_VERSION " BAT=%u%%(%umV) CHG=%u MEDIA=%u/%u FREE=%uK PAGE=%u BLE=%u RX=%u ZZ=%u AD=%u/%u LOW=%u LCD=%06X WAKE=%u/%u/%u UP=%u",
+        "OPENBADGE " OB_VERSION " BAT=%u%%(%umV) CHG=%u MEDIA=%u/%u FREE=%uK PAGE=%u PIC=%u BLE=%u RX=%u ZZ=%u AD=%u/%u LOW=%u LCD=%06X WAKE=%u/%u/%u UP=%u",
         (unsigned)get_vbat_percent(), (unsigned)get_vbat_value(),
         (unsigned)get_charge_online_flag(),
         (unsigned)g_ob_dir.count, (unsigned)OB_MAX_ITEMS,
         (unsigned)(ob_media_free_bytes() / 1024UL),
-        (unsigned)g_ob_cur_page, (unsigned)bt_rcsp_ble_conn_num(),
+        (unsigned)g_ob_cur_page, (unsigned)g_tgallery_idx, (unsigned)bt_rcsp_ble_conn_num(),
         (unsigned)g_ob_rx_active, (unsigned)g_ob_asleep, (unsigned)g_bg02_ad_raw,
         (unsigned)g_bg02_ad_scans, (unsigned)bg02_key_line_low(), (unsigned)g_bg02_lcd_id,
         (unsigned)g_wake_ms_took, (unsigned)g_wake_gap_ms, (unsigned)g_wake_presses,
