@@ -446,7 +446,7 @@ static void tony_set_refresh(void)
     tony_set_text(ROW_ITEMS, "%u of %u", (unsigned)g_tony_dir.count, (unsigned)TONY_MAX_ITEMS);
     if (up >= 1440) { tony_set_text(ROW_UP, "%ud %uh", (unsigned)(up / 1440), (unsigned)(up / 60 % 24)); }
     else { tony_set_text(ROW_UP, "%uh %um", (unsigned)(up / 60), (unsigned)(up % 60)); }
-    tony_set_text(ROW_ADDR, "%02X%02X%02X%02X%02X%02X", a[0], a[1], a[2], a[3], a[4], a[5]);
+    tony_set_text(ROW_ADDR, "%02X%02X%02X%02X%02X%02X", a[5], a[4], a[3], a[2], a[1], a[0]);
 }
 
 static void tony_open_update(lv_event_t *e);
