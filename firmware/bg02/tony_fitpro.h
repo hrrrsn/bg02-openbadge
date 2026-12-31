@@ -19,7 +19,7 @@
 #include <string.h>
 #include "src/extra/libs/sjpg/tjpgd.h"
 
-#define OB_VERSION        "L9"
+#define OB_VERSION        "L10"
 #define TONY_SECTOR       4096UL
 #define TONY_DIR_ADDR_A   0x1A4000UL
 #define TONY_DIR_ADDR_B   0x1A5000UL
@@ -68,6 +68,8 @@ volatile u8  g_tony_asleep         = 0;  /* display sleep, for the console */
 extern volatile u16 g_bg02_ad_raw, g_bg02_ad_scans; /* button voltage and scan counter */
 extern u8 bg02_key_line_low(void);
 extern volatile u32 g_bg02_lcd_id;
+static u16 g_wake_ms_took, g_wake_gap_ms;     /* press to picture; longest pass of the sleep loop */
+static u8  g_wake_presses;                    /* presses made before the picture was back */
 volatile u8  g_tony_dir_changed    = 0;  /* 1 = gallery edited over Bluetooth */
 
 /* --- Settings ------------------------------------------------------------
@@ -1036,7 +1038,7 @@ static void tony_dbg_snap_tick(void)
     last = now;
     u8 next = !ob_snap_cur;
     snprintf(ob_snap[next], sizeof(ob_snap[next]),
-        "OPENBADGE " OB_VERSION " BAT=%u%%(%umV) CHG=%u MEDIA=%u/%u FREE=%uK PAGE=%u BLE=%u RX=%u ZZ=%u AD=%u/%u LOW=%u LCD=%06X UP=%u",
+        "OPENBADGE " OB_VERSION " BAT=%u%%(%umV) CHG=%u MEDIA=%u/%u FREE=%uK PAGE=%u BLE=%u RX=%u ZZ=%u AD=%u/%u LOW=%u LCD=%06X WAKE=%u/%u/%u UP=%u",
         (unsigned)get_vbat_percent(), (unsigned)get_vbat_value(),
         (unsigned)get_charge_online_flag(),
         (unsigned)g_tony_dir.count, (unsigned)TONY_MAX_ITEMS,
@@ -1044,6 +1046,7 @@ static void tony_dbg_snap_tick(void)
         (unsigned)g_tony_cur_page, (unsigned)bt_rcsp_ble_conn_num(),
         (unsigned)g_tony_rx_active, (unsigned)g_tony_asleep, (unsigned)g_bg02_ad_raw,
         (unsigned)g_bg02_ad_scans, (unsigned)bg02_key_line_low(), (unsigned)g_bg02_lcd_id,
+        (unsigned)g_wake_ms_took, (unsigned)g_wake_gap_ms, (unsigned)g_wake_presses,
         (unsigned)(now / 1000UL));
     ob_snap_cur = next;
 }
