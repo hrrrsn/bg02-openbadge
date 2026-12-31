@@ -641,6 +641,17 @@
          lcd_sleep_in = false;
  #elif LCD_POWER_DOWN_EN == 0
          if (__lcd->exitsleep) {
+@@ -1247,7 +1250,9 @@
+         lcd_sleep_in = false;
+ #endif
+ 
+-#if TP_POWER_DOWN_EN
++/* The BG02 sleep path never ends this task, so the second wake failed to create it again
++ * and the assert restarted the badge. Touch is set up by badge_touch_set_enable. */
++#if TP_POWER_DOWN_EN && !defined(CONFIG_BADGE_BOARD_BG02)
+         tp_drv_power_on();
+ #endif
+ 
 --- a/SDK/apps/watch/board/br35/sdk_config.h
 +++ b/SDK/apps/watch/board/br35/sdk_config.h
 @@ -17,7 +17,7 @@
