@@ -19,7 +19,7 @@
 #include <string.h>
 #include "src/extra/libs/sjpg/tjpgd.h"
 
-#define OB_VERSION        "L5"
+#define OB_VERSION        "L7"
 #define TONY_SECTOR       4096UL
 #define TONY_DIR_ADDR_A   0x1A4000UL
 #define TONY_DIR_ADDR_B   0x1A5000UL
@@ -64,6 +64,10 @@ volatile u32 g_tony_clock_ms       = 0;  /* timer_get_ms() when that word arrive
 volatile u8  g_tony_dbg_cmd        = 0;  /* 1=ota, 2=reboot, 3=clear, 4=stat, 10..21=page */
 volatile u8  g_tony_ble_ready      = 0;  /* BLE stack finished init; UI must re-request adv */
 volatile u8  g_tony_cur_page       = 0;
+volatile u8  g_tony_asleep         = 0;  /* display sleep, for the console */
+extern volatile u16 g_bg02_ad_raw, g_bg02_ad_scans; /* button voltage and scan counter */
+extern u8 bg02_key_line_low(void);
+extern volatile u32 g_bg02_lcd_id;
 volatile u8  g_tony_dir_changed    = 0;  /* 1 = gallery edited over Bluetooth */
 
 /* --- Settings ------------------------------------------------------------
@@ -71,9 +75,9 @@ volatile u8  g_tony_dir_changed    = 0;  /* 1 = gallery edited over Bluetooth */
  * changes the byte and raises ob_set_apply; the UI task applies and saves it. */
 enum { OB_BRIGHT, OB_VOL, OB_SLEEP, OB_SLIDE, OB_AUTOLOCK, OB_SET_N };
 #define OB_CFG_ID   48                    /* free id in the SDK's user range (1..49) */
-#define OB_CFG_VER  1
-static const u8  ob_set_max[OB_SET_N] = { 5, 5, 3, 5, 1 };
-static const u16 ob_slide_s[6] = { 3, 5, 10, 30, 60, 300 };
+#define OB_CFG_VER  2
+static const u8  ob_set_max[OB_SET_N] = { 5, 5, 3, 6, 1 };
+static const u16 ob_slide_s[7] = { 0, 3, 5, 10, 30, 60, 300 }; /* 0 = off */
 static volatile u8 ob_set[OB_SET_N] = { 2, 3, 0, 0, 0 };
 static volatile u8 ob_set_apply;
 static u8  ob_set_dirty;
@@ -90,7 +94,8 @@ static int ob_set_put(u32 key, u32 val)
 static int ob_settings_load(void)
 {
     u8 b[OB_SET_N + 1];
-    if (syscfg_read(OB_CFG_ID, b, sizeof(b)) != (int)sizeof(b) || b[0] != OB_CFG_VER) { return 0; }
+    if (syscfg_read(OB_CFG_ID, b, sizeof(b)) != (int)sizeof(b) || !b[0] || b[0] > OB_CFG_VER) { return 0; }
+    if (b[0] == 1) { b[1 + OB_SLIDE] = 0; }   /* L5 had no "off" value */
     for (int i = 0; i < OB_SET_N; i++) { ob_set_put(i, b[i + 1]); }
     return 1;
 }
@@ -493,7 +498,7 @@ static int ob_handle(u8 cmd, const u8 *p, u32 n)
         p += 4; n -= 4;
     }
     if (cmd == OB_INFO && !n) {
-        *q++ = 1; /* command set version */
+        *q++ = 2; /* command set version; 2 = slideshow value 0 is off */
         *q++ = get_charge_online_flag() ? 1 : 0;
         *q++ = get_vbat_percent();
         *q++ = (media_ready && !media_readonly) ? 1 : 0;
@@ -1009,21 +1014,37 @@ static void tony_dbg_log(const char *fmt, ...)
     tony_dbg_send_raw(line, (u16)n);
 }
 
-u16 tony_dbg_read(u16 offset, u8 *buf, u16 max_len)
+/* The status text is made by the UI task. The Bluetooth task has a small stack
+ * and only copies it. Two buffers, so a read never sees a half-written one. */
+static char ob_snap[2][176];
+static volatile u8 ob_snap_cur;
+
+static void tony_dbg_snap_tick(void)
 {
-    char snap[120];
-    int n = snprintf(snap, sizeof(snap),
-        "OPENBADGE " OB_VERSION " BAT=%u%%(%umV) CHG=%u MEDIA=%u/%u FREE=%uK PAGE=%u BLE=%u RX=%u",
+    static u32 last;
+    u32 now = timer_get_ms();
+    if (ob_snap[ob_snap_cur][0] && now - last < 250UL) { return; }
+    last = now;
+    u8 next = !ob_snap_cur;
+    snprintf(ob_snap[next], sizeof(ob_snap[next]),
+        "OPENBADGE " OB_VERSION " BAT=%u%%(%umV) CHG=%u MEDIA=%u/%u FREE=%uK PAGE=%u BLE=%u RX=%u ZZ=%u AD=%u/%u LOW=%u LCD=%06X UP=%u",
         (unsigned)get_vbat_percent(), (unsigned)get_vbat_value(),
         (unsigned)get_charge_online_flag(),
         (unsigned)g_tony_dir.count, (unsigned)TONY_MAX_ITEMS,
         (unsigned)(tony_media_free_bytes() / 1024UL),
         (unsigned)g_tony_cur_page, (unsigned)bt_rcsp_ble_conn_num(),
-        (unsigned)g_tony_rx_active);
-    if (n < 0) { return 0; }
-    if (n >= (int)sizeof(snap)) { n = sizeof(snap) - 1; }
-    if (offset >= (u16)n) { return 0; }
-    u16 rem = (u16)n - offset;
+        (unsigned)g_tony_rx_active, (unsigned)g_tony_asleep, (unsigned)g_bg02_ad_raw,
+        (unsigned)g_bg02_ad_scans, (unsigned)bg02_key_line_low(), (unsigned)g_bg02_lcd_id,
+        (unsigned)(now / 1000UL));
+    ob_snap_cur = next;
+}
+
+u16 tony_dbg_read(u16 offset, u8 *buf, u16 max_len)
+{
+    const char *snap = ob_snap[ob_snap_cur];
+    u32 n = strlen(snap);
+    if (offset >= n) { return 0; }
+    u16 rem = (u16)(n - offset);
     if (!buf) { return rem; }
     if (rem > max_len) { rem = max_len; }
     memcpy(buf, snap + offset, rem);
@@ -1061,6 +1082,8 @@ void tony_dbg_rx(const u8 *data, u16 len)
     } else if (!strcmp(cmd, "reboot")) {
         tony_dbg_log("CMD: rebooting");
         g_tony_dbg_cmd = 2;
+    } else if (!strcmp(cmd, "sleep")) {
+        g_tony_dbg_cmd = 9;
     } else if (!strcmp(cmd, "clear")) {
         tony_dbg_log("CMD: clearing media");
         g_tony_dbg_cmd = 3;

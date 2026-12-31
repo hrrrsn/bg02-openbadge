@@ -24,6 +24,7 @@ int tzflash_ioctl(u32 c,u32 a){CHECK(c==200&&a%4096==0&&allowed(a));if(fail_at==
 void wdt_clear(void){} u8 get_charge_online_flag(void){return 0;} u8 get_vbat_percent(void){return 90;}
 u16 get_vbat_value(void){return 4000;} u8 bt_rcsp_ble_conn_num(void){return 1;}
 void lcd_set_draw_area(u16 a,u16 b,u16 c,u16 d){} void lcd_draw_kistart(u8*x,u16 a,u16 b,u16 c,u16 d){} void lcd_wait_busy(void){}
+volatile u16 g_bg02_ad_raw,g_bg02_ad_scans; u8 bg02_key_line_low(void){return 0;}
 u8 g_rcsp_own_ble_addr[6]={1,2,3,4,5,6};
 static u8 cfg[8];static int ncfg;
 int syscfg_read(u16 i,void*b,u16 n){CHECK(i==48);if(n>ncfg)return 0;memcpy(b,cfg,n);return n;}
@@ -73,9 +74,9 @@ static void openbadge(void){
  w32(p,g_tony_dir.seq);p[4]=4;CHECK(ob(3,p,5)==1);CHECK(ob(3,p,3)==1);
  /* Settings: checked, saved, survive a reload; damaged values are ignored. */
  CHECK(!ob_settings_load());CHECK(ob(6,p,0)==0&&sent[9]==OB_SET_N);
- p[0]=OB_SLIDE;p[1]=4;CHECK(ob(7,p,2)==0&&sent[10+OB_SLIDE]==4&&ob_set_apply);p[1]=6;CHECK(ob(7,p,2)==1&&ob_set[OB_SLIDE]==4);p[0]=OB_SET_N;p[1]=0;CHECK(ob(7,p,2)==1);
+ p[0]=OB_SLIDE;p[1]=4;CHECK(ob(7,p,2)==0&&sent[10+OB_SLIDE]==4&&ob_set_apply);p[1]=7;CHECK(ob(7,p,2)==1&&ob_set[OB_SLIDE]==4);p[0]=OB_SET_N;p[1]=0;CHECK(ob(7,p,2)==1);
  ob_set_dirty=1;ob_settings_save();ob_set[OB_SLIDE]=0;CHECK(ob_settings_load()&&ob_set[OB_SLIDE]==4);
- cfg[1+OB_SLIDE]=99;ob_set[OB_SLIDE]=1;CHECK(ob_settings_load()&&ob_set[OB_SLIDE]==1);cfg[0]=9;CHECK(!ob_settings_load());
+ cfg[1+OB_SLIDE]=99;ob_set[OB_SLIDE]=1;CHECK(ob_settings_load()&&ob_set[OB_SLIDE]==1);cfg[0]=1;cfg[1+OB_SLIDE]=4;CHECK(ob_settings_load()&&ob_set[OB_SLIDE]==0);cfg[0]=9;CHECK(!ob_settings_load());
  p[0]=0;CHECK(ob(8,p,1)==1&&!g_tony_dbg_cmd);p[0]=0x55;CHECK(ob(8,p,1)==0&&g_tony_dbg_cmd==1);CHECK(ob(99,p,0)==1);
  for(int i=4;i<24;i++)CHECK(up(5000,90+i,0)==2);CHECK(ob(2,p,0)==0&&nsent==14+24*11&&maxpkt==20);
 }

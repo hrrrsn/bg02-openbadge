@@ -60,6 +60,12 @@ Same frame as above. Replies use the same module and command, are split into not
 | `7` set | setting number, value | as `6` |
 | `8` update mode | `0x55` | none; the badge disconnects and shows the Update screen |
 
+API version 2 (L6 and later): slideshow value `0` is off, `1` to `6` are 3, 5, 10, 30, 60 and 300 seconds. API version 1 had no off value.
+
+## Status and console (`7E400005`)
+
+A read returns one line of text, refreshed every 250 ms: version, battery, charging, items, free space, page, connections, upload active, asleep (`ZZ`), button voltage and scan count (`AD`), button pin low (`LOW`), display ID (`LCD`) and uptime in seconds (`UP`). Writes accept `stat`, `log`, `ota`, `reboot`, `clear`, `sleep` and `page N`. Except for `log` and `sleep`, a command also wakes a sleeping badge.
+
 ## Touch lock
 
 Home shorts the shared button pin to ground, so Home and both buttons together read as the same voltage. Holding either for 1.5 s toggles the lock.

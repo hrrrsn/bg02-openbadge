@@ -37,6 +37,7 @@ static u16 ax, ay, ax2, ay2;
 void lcd_set_draw_area(u16 a, u16 b, u16 c, u16 d) { ax = a; ax2 = b; ay = c; ay2 = d; }
 void lcd_draw_kistart(u8 *b, u16 x, u16 x2, u16 y, u16 y2) { u16 *p = (u16 *)b; for (int j = y; j <= y2; j++) for (int i = x; i <= x2; i++) panel[j * 240 + i] = *p++; }
 void lcd_wait_busy(void) {} void os_time_dly(int t) { now += t * 10; }
+volatile u16 g_bg02_ad_raw,g_bg02_ad_scans; u8 bg02_key_line_low(void){return 0;} volatile u32 g_bg02_lcd_id; volatile u8 g_badge_btn_ev;
 u8 g_rcsp_own_ble_addr[6] = { 0xF9, 1, 0xB9, 0x96, 0xF6, 0x5A };
 int lcd_drv_backlight_ctrl(u8 p) { backlight = p; return 0; }
 void cpu_reset(void) { reset++; }
@@ -101,7 +102,7 @@ int main(int argc, char **argv)
     drag(200, 120, 40, 120); CHECK(g_tgallery_idx == 0 && tony_gallery_owns_panel());
 
     tap(120, 120); CHECK(g_tpage == TONY_PAGE_MENU); shot("04-menu");
-    tap(167, 185); CHECK(g_tpage == TONY_PAGE_SETTINGS); run(300); shot("05-settings"); heap("settings");
+    tap(120, 40); CHECK(g_tpage == TONY_PAGE_SETTINGS); run(300); shot("05-settings"); heap("settings");
     tap(120, 65); CHECK(g_bright_idx == 3 && ob_set[OB_BRIGHT] == 3); run(300);
     tap(120, 65); tap(120, 65); tap(120, 65); CHECK(g_bright_idx == 0 && backlight == 10); tap(120, 65); tap(120, 65); CHECK(g_bright_idx == 2);
     run(2500); CHECK(ncfg == OB_SET_N + 1 && cfg[1] == 2);
@@ -119,8 +120,25 @@ int main(int argc, char **argv)
     g_badge_home_hold_ms = 0; run(50); CHECK(tony_gallery_owns_panel());
 
     /* Slideshow follows the setting and passes the unsupported file. */
-    p[0] = OB_SLIDE; p[1] = 1; CHECK(!cmd(OB_SET, p, 2)); tony_show_page(TONY_PAGE_SLIDESHOW); int at = g_tgallery_idx; run(4500); CHECK(g_tgallery_idx == at); run(700); CHECK(g_tgallery_idx == at + 1);
-    run(15100); CHECK(g_tgallery_idx == at && tony_gallery_owns_panel()); tony_show_gallery();
+    p[0] = OB_SLIDE; p[1] = 2; tony_show_gallery(); CHECK(!cmd(OB_SET, p, 2)); int at = g_tgallery_idx; g_tslide_ms = now; run(4500); CHECK(g_tgallery_idx == at); run(700); CHECK(g_tgallery_idx == at + 1);
+    run(15100); CHECK(g_tgallery_idx == at && tony_gallery_owns_panel());
+    /* It carries on through a lock and after the menu, and waits in the menu. */
+    tony_touch_lock(); at = g_tgallery_idx; run(5600); CHECK(g_tony_touch_locked && g_tgallery_idx != at && tony_gallery_owns_panel()); tony_touch_unlock(); run(1000);
+    tap(120, 120); CHECK(g_tpage == TONY_PAGE_MENU); at = g_tgallery_idx; run(7000); CHECK(g_tgallery_idx == at); tony_show_gallery(); run(5600); CHECK(g_tgallery_idx != at);
+    p[0] = OB_SLIDE; p[1] = 0; CHECK(!cmd(OB_SET, p, 2)); at = g_tgallery_idx; run(9000); CHECK(g_tgallery_idx == at && cfg[1 + OB_SLIDE] == 0); tony_media_select(0); tony_show_gallery();
+    /* Every menu icon. */
+    tap(120, 120); tap(200, 120); CHECK(g_tony_touch_locked); tony_touch_unlock(); run(1000);
+    tap(120, 120); tap(120, 200); CHECK(g_tpage == TONY_PAGE_POWER); shot("16-power"); tap(120, 187); CHECK(g_tpage == TONY_PAGE_MENU);
+    tap(40, 120); CHECK(g_tpage == TONY_PAGE_DELETE); tap(120, 170); CHECK(g_tpage == TONY_PAGE_MENU); tap(120, 120); CHECK(g_tpage == TONY_PAGE_GALLERY);
+    /* Full-screen messages. */
+    g_tony_find_active = 1; run(300); CHECK(g_tpage == TONY_PAGE_FIND && beeps); shot("17-find"); tap(120, 120); CHECK(g_tpage == TONY_PAGE_GALLERY && !g_tony_find_active);
+    lv_obj_t *upd = lv_obj_create(NULL); tony_update_notice(upd, 0); lv_scr_load(upd); g_on_update_scr = 1; run(300); shot("18-update-ready");
+    g_badge_btn_ev = 0; tap(120, 200); CHECK(g_badge_btn_ev == 2); g_badge_btn_ev = 0;
+    tony_update_notice(upd, 1); run(300); shot("19-updating"); tap(120, 200); CHECK(!g_badge_btn_ev);
+    lv_obj_t *warn = lv_obj_create(NULL); tony_notice(warn, 0xFACC15, LV_SYMBOL_WARNING, "Battery too low", "Charge the badge first,\nthen try again.", NULL); lv_scr_load(warn); run(300); shot("20-battery");
+    g_on_update_scr = 0; tony_show_gallery(); run(100); CHECK(tony_gallery_owns_panel()); lv_obj_del(upd); lv_obj_del(warn);
+    /* Status text. */
+    tony_dbg_snap_tick(); u16 sn = tony_dbg_read(0, NULL, 0); char st[200] = {0}; CHECK(sn > 80 && sn < 175 && tony_dbg_read(0, st, sizeof st) == sn && !tony_dbg_read(sn, st, 9)); puts(st);
 
     /* Hold to delete, then a Bluetooth edit while the question is open. */
     hold(120, 120, 1000); CHECK(g_tpage == TONY_PAGE_DELETE); shot("13-delete"); tap(120, 170); CHECK(g_tony_dir.count == 4);

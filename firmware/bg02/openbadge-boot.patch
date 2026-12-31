@@ -1,6 +1,70 @@
 --- a/SDK/apps/common/ui/lvgl_v8/lvgl_main.c
 +++ b/SDK/apps/common/ui/lvgl_v8/lvgl_main.c
-@@ -1476,7 +1476,7 @@
+@@ -1095,6 +1095,11 @@
+ volatile u8 g_ble_want_on;
+ #ifdef CONFIG_BADGE_BOARD_BG02
+ extern volatile u8 g_tony_superband_mode;
++extern volatile u8 g_tony_asleep;
++static void tony_notice(lv_obj_t *scr, u32 col, const char *sym, const char *ttl, const char *sub, const char *btn);
++static void tony_update_notice(lv_obj_t *scr, u8 running);
++static void tony_show_gallery(void);
++extern u8 bg02_key_line_low(void);
+ static void tony_show_gallery(void);
+ static void tony_show_settings(void);
+ #endif
+@@ -1324,6 +1329,22 @@
+ static void badge_warn_show(const char *txt)
+ {
+     printf("battery gate: blocked (%s)\n", txt);
++#ifdef CONFIG_BADGE_BOARD_BG02
++    /* First line = title, the rest = details. */
++    char ttl[32];
++    const char *nl = strchr(txt, '\n');
++    snprintf(ttl, sizeof(ttl), "%.*s", nl ? (int)(nl - txt) : (int)strlen(txt), txt);
++    if (!g_warn_scr) {
++        g_warn_scr = lv_obj_create(NULL);
++        lv_obj_clear_flag(g_warn_scr, LV_OBJ_FLAG_SCROLLABLE);
++    }
++    tony_notice(g_warn_scr, 0xFACC15, LV_SYMBOL_WARNING, ttl, nl ? nl + 1 : "", NULL);
++    if (g_kp_group) { lv_group_remove_all_objs(g_kp_group); g_kp_single = 0; }
++    lv_scr_load(g_warn_scr);
++    g_warn_active = 1;
++    g_warn_show_ms = timer_get_ms();
++    return;
++#endif
+     if (!g_warn_scr) {
+         g_warn_scr = lv_obj_create(NULL);
+         lv_obj_clear_flag(g_warn_scr, LV_OBJ_FLAG_SCROLLABLE);
+@@ -1348,6 +1369,10 @@
+     if (!g_warn_active) { return; }
+     printf("battery gate: dismissed\n");
+     g_warn_active = 0;
++#ifdef CONFIG_BADGE_BOARD_BG02
++    tony_show_gallery();
++    return;
++#endif
+     lv_scr_load(g_menu_scr);
+     kp_set_menu();
+ }
+@@ -1366,7 +1391,7 @@
+      * no such memory. It is also the quantity the cell actually cares about, and it
+      * sits well above the 3100 mV poweroff cutoff. */
+     if (get_vbat_value() < BADGE_BLE_MIN_MV && !get_charge_online_flag()) {
+-        badge_warn_show("BLUETOOTH LOCKED\nbattery too low\ncharge via USB");
++        badge_warn_show("Battery too low\nCharge the badge first,\nthen try again.");
+         return 1;
+     }
+     return 0;
+@@ -1392,7 +1417,7 @@
+         lv_obj_set_style_bg_color(g_charge_fill, lv_color_hex(col), 0);
+     }
+     lv_label_set_text_fmt(g_charge_lbl, "%u%%", pct);
+-    lv_label_set_text(g_charge_status_lbl, full ? "FULLY CHARGED" : "CHARGING");
++    lv_label_set_text(g_charge_status_lbl, full ? "Fully charged" : "Charging");
+     lv_obj_set_style_text_color(g_charge_status_lbl, lv_color_hex(col), 0);
+ }
+ 
+@@ -1476,7 +1501,7 @@
  
          /* Subtle brand footer */
          lv_obj_t *brand = lv_label_create(g_charge_scr);
@@ -9,17 +73,105 @@
          lv_obj_set_style_text_color(brand, lv_color_hex(0x64748B), 0);
          lv_obj_align(brand, LV_ALIGN_CENTER, 0, 66);
      }
-@@ -3038,7 +3038,8 @@
+@@ -1640,6 +1665,7 @@
+         photo_clock_released = photo_dimmed = 0;
+         g_badge_idle_slow = 1;
+         g_badge_sleep_enter_ms = timer_get_ms();
++        g_tony_asleep = 1;
+         if (g_ble_want_on) {
+             ble_switch_new_adv_interval(0x0320);  /* 500ms low-power BLE adv while asleep */
+         }
+@@ -1662,6 +1688,7 @@
+         extern bool ble_switch_new_adv_interval(u16 adv_interval);
+         clock_lock("ui_show", clk_get_max_frequency());
+         g_badge_idle_slow = 0;
++        g_tony_asleep = 0;
+         lcd_drv_backlight_ctrl(0);/* ensure backlight stays off during panel power-on */
+         lcd_sleep_ctrl(0);        /* powers the panel back on (backlight stays off) */
+         lcd_reinit_wait_finish(); /* blocks until panel re-init finishes */
+@@ -1873,6 +1900,7 @@
+ 
+ /* Called by the UI task after LVGL has returned from the input event. */
+ static volatile u8 g_tony_power_off_req;
++static u32 g_tony_wake_ms;
+ static void bg02_request_power_off(void)
+ {
+     g_tony_power_off_req = 1;
+@@ -1911,7 +1939,7 @@
+         VM_ERR result = vm_flush2flash(0);
+         if (result != VM_ERR_NONE && result != VM_RAM_FLUSH_NONE) {
+             char msg[40];
+-            snprintf(msg, sizeof(msg), "Settings save failed\nVM %d", (int)result);
++            snprintf(msg, sizeof(msg), "Settings not saved\nError %d", (int)result);
+             badge_warn_show(msg);
+             return;
+         }
+@@ -1947,7 +1975,6 @@
+ 
+ #endif
+ #ifdef CONFIG_BADGE_BOARD_BG02
+-#define UPDATE_WAIT_TEXT "BG02 UPDATE\nwaiting for connection\nbutton 1 = back"
+ /* The single-bank SDK starts the loader at accepted E2. Serialize
+  * admission with Back in the UI task. Never call LVGL from RCSP. */
+ u8 bg02_update_try_begin(void)
+@@ -2008,10 +2035,10 @@
+ #endif
+     g_ble_want_on = 1;
+     ble_on();
+-    lv_obj_set_style_bg_color(g_update_scr, lv_color_hex(0x0000C0), 0);   /* BLUE = v2 (dual-bank A1 OTA marker: v1 was green 0x00A000; blue confirms the 0xC0 OTA applied) */
+ #ifdef CONFIG_BADGE_BOARD_BG02
+-    lv_label_set_text(g_update_lbl, UPDATE_WAIT_TEXT);
++    tony_update_notice(g_update_scr, 0);
+ #else
++    lv_obj_set_style_bg_color(g_update_scr, lv_color_hex(0x0000C0), 0);   /* BLUE = v2 (dual-bank A1 OTA marker: v1 was green 0x00A000; blue confirms the 0xC0 OTA applied) */
+     lv_label_set_text(g_update_lbl, "UPDATE MODE v2\nwaiting for connection\nbutton 1 = back");
+ #endif
+     lv_scr_load(g_update_scr);
+@@ -2630,7 +2657,11 @@
+     g_update_lbl = lv_label_create(g_update_scr);
+     lv_obj_set_style_text_color(g_update_lbl, lv_color_white(), 0);
+     lv_obj_set_style_text_align(g_update_lbl, LV_TEXT_ALIGN_CENTER, 0);
++#ifndef CONFIG_BADGE_BOARD_BG02
+     lv_label_set_text(g_update_lbl, "UPDATE MODE");
++#else
++    lv_label_set_text(g_update_lbl, "");    /* BG02 uses tony_update_notice */
++#endif
+     lv_obj_center(g_update_lbl);
+     g_update_keytgt = lv_btn_create(g_update_scr);
+     lv_obj_set_size(g_update_keytgt, 1, 1);
+@@ -3016,6 +3047,7 @@
+                 g_charge_last_online = chg_now;
+             }
+ #ifdef CONFIG_BADGE_BOARD_BG02
++            tony_dbg_snap_tick();
+             bg02_power_tick();
+ #endif
+             while (g_charge_active) {   /* the charge screen owns the display until USB goes away */
+@@ -3038,9 +3070,21 @@
              /* Lock / screensaver control + hardware buttons. */
              if (g_badge_locked) {
                  /* Suspended (black): any key press, incoming OTA, or Find wakes the screen. */
 -                if (g_badge_adkey_kv != NO_KEY || g_badge_update_active || g_tony_find_active) {
++                /* The wake pin backs up the ADC keys, but only once it has read
++                 * released, so a stuck level cannot keep waking the badge. */
++                static u8 line_was_high;
++                u8 line_low = bg02_key_line_low();
++                if (!line_low) { line_was_high = 1; }
 +                if (g_badge_adkey_kv != NO_KEY || g_badge_update_active || g_tony_find_active ||
-+                    g_tony_media_dirty || g_tony_dbg_cmd) {
++                    g_tony_media_dirty || g_tony_dbg_cmd || (line_low && line_was_high)) {
++                    line_was_high = 0;
                      badge_lock_wake();
-                     while (g_badge_adkey_kv != NO_KEY) { os_time_dly(2); }  /* wait for release */
+-                    while (g_badge_adkey_kv != NO_KEY) { os_time_dly(2); }  /* wait for release */
++                    for (int i = 0; i < 100 && g_badge_adkey_kv != NO_KEY; i++) { os_time_dly(2); }  /* wait for release, 2 s at most */
++#ifdef CONFIG_BADGE_BOARD_BG02
++                    extern volatile u8 g_badge_btn_ev;
++                    g_badge_btn_ev = 0;
++                    g_tony_wake_ms = timer_get_ms();
++#endif
                  }
-@@ -3049,6 +3050,9 @@
+ #ifdef CONFIG_BADGE_BOARD_BG02
+                 else if (!get_charge_online_flag() && !bt_rcsp_ble_conn_num() &&
+@@ -3049,6 +3093,9 @@
                      bg02_request_power_off();
                  }
  #endif
@@ -29,23 +181,41 @@
                  os_time_dly(3);   /* ~30 ms low-power poll while asleep for fast button wake */
                  continue;
              }
-@@ -3058,8 +3062,8 @@
+@@ -3058,8 +3105,8 @@
              u32 slp_ms = tony_sleep_timeout_ms();
              if (slp_ms > 0 && !g_on_update_scr && !g_badge_update_active && !g_tony_rx_active && !g_tony_find_active &&
                  !g_tony_media_dirty && !g_tony_dbg_cmd &&
 -                g_tpage != TONY_PAGE_SLIDESHOW && g_tpage != TONY_PAGE_FLASHLIGHT &&
 -                g_tpage != TONY_PAGE_LIGHT && TONY_GAME_IDLE &&
-+                g_tpage != TONY_PAGE_SLIDESHOW &&
++                !tony_slideshow_running() &&
 +                TONY_GAME_IDLE &&
                  idle_ms >= slp_ms) {
                  badge_lock_enter();
                  continue;
-@@ -3080,14 +3084,16 @@
+@@ -3072,22 +3119,34 @@
+             {
+                 extern volatile u8 g_badge_btn_ev;
+                 u8 ev = g_badge_btn_ev;
++                if (g_tony_dbg_cmd == 9) {
++                    g_tony_dbg_cmd = 0;
++                    badge_lock_enter();
++                    continue;
++                }
+                 if (ev) {
+                     g_badge_btn_ev = 0;
+                     if (g_on_update_scr) {
+                         if (!g_badge_update_active && (ev == 1 || ev == 2 || ev == 3)) {
+                             update_back_cb(NULL);
                          }
++                    } else if (g_tony_touch_locked && ev != 4) {
++                        /* Locked: buttons only show the notice. Holding Home unlocks. */
++                        tony_lock_show_hint();
++                    } else if (ev == 1 && (u32)(timer_get_ms() - g_tony_wake_ms) < 1500UL) {
++                        /* The panel takes a moment to wake. A second impatient press
++                         * must not send it straight back to sleep. */
                      } else if (ev == 1) {
                          /* Do not run another render pass after powering down. */
 -                        g_tony_touch_locked = 0;
-+                        if (!g_tony_lock_manual) { g_tony_touch_locked = 0; }
                          tony_lock_card_hide(0);
                          badge_lock_enter();
                          continue;
@@ -59,7 +229,36 @@
                          }
                      } else if (ev == 2) {
                          /* Second physical button: Home (Gallery) from anywhere (stops Find; shows lock hint if locked) */
-@@ -3263,6 +3269,16 @@
+@@ -3101,7 +3160,6 @@
+                         }
+                     } else if (ev == 3) {
+                         /* Power button long press (~1.2s): Power menu (Restart / Power Off) */
+-                        if (g_tony_touch_locked) { tony_touch_unlock(); tony_lock_card_hide(0); }
+                         if (g_tpage == TONY_PAGE_POWER) {
+                             bg02_request_power_off();
+                         } else {
+@@ -3168,12 +3226,20 @@
+                     upd_shown = g_badge_update_active;
+                     if (g_badge_update_active) {
+                         if (lv_scr_act() != g_update_scr) { lv_scr_load(g_update_scr); }
++#ifdef CONFIG_BADGE_BOARD_BG02
++                        tony_update_notice(g_update_scr, 1);
++#else
+                         lv_obj_set_style_bg_color(g_update_scr, lv_color_hex(0x006000), 0);
+                         lv_label_set_text(g_update_lbl, "UPDATING...\ndo not power off");
++#endif
+                         lv_group_remove_all_objs(g_kp_group); g_kp_single = 0;   /* lock: ignore Back */
+                     } else {
++#ifdef CONFIG_BADGE_BOARD_BG02
++                        tony_update_notice(g_update_scr, 0);
++#else
+                         lv_obj_set_style_bg_color(g_update_scr, lv_color_hex(0x800000), 0);
+                         lv_label_set_text(g_update_lbl, UPDATE_WAIT_TEXT);
++#endif
+                         kp_set_one(g_update_keytgt);
+                     }
+                 }
+@@ -3263,6 +3329,16 @@
              }
  
  #ifdef CONFIG_BADGE_BOARD_BG02
@@ -116,3 +315,57 @@
  #define TCFG_DATA_STORAGE_FDB_EXFLASH_ENABLE  DISABLE
  #define TCFG_DATA_STORAGE_VM_ENABLE           DISABLE
  #define TCFG_DATA_DEV_NAME                    "watch_data"
+--- a/SDK/apps/common/device/key/adkey.c
++++ b/SDK/apps/common/device/key/adkey.c
+@@ -42,6 +42,13 @@
+ /* Both BG02 keys share the factory PB7 analog divider. Use the measured
+  * ADC thresholds with two consecutive stable samples (20 ms). */
+ volatile u16 g_bg02_ad_raw = 0xffff;
++volatile u16 g_bg02_ad_scans;
++/* Digital level of the same pin from the always-on power domain. Either key
++ * pulls it low, and it does not depend on the ADC or the scan timer. */
++u8 bg02_key_line_low(void)
++{
++    return !(P33_CON_GET(P3_WKUP_LEVEL0) & BIT(1));
++}
+ u8 ad_get_key_value(void)
+ {
+     static u8 candidate = NO_KEY;
+@@ -52,6 +59,7 @@
+     }
+     u16 raw = adc_get_value(__this->ad_channel);
+     g_bg02_ad_raw = raw;
++    g_bg02_ad_scans++;
+     u8 value = NO_KEY;
+     for (u8 i = 0; i < CONFIG_ADKEY_MAX_NUM; i++) {
+         if (__this->ad_value[i] < 0xfff && raw <= __this->ad_value[i]) {
+--- a/SDK/cpu/br35/ui_driver/lcd_drive/lcd_drive.c
++++ b/SDK/cpu/br35/ui_driver/lcd_drive/lcd_drive.c
+@@ -1231,11 +1231,12 @@
+         clock_lock("ui_show", clk_get_max_frequency());
+         lcd_exit_sleep();
+ #ifdef CONFIG_BADGE_BOARD_BG02
+-        /* Restore DBI/SPI clock & pin-mux (<1 ms, no panel reset) and send SLPOUT + DISPON (~10 ms). */
++        /* Bring the panel up exactly as at boot. SLPOUT + DISPON 10 ms apart is
++         * shorter than either panel's own init sequence allows (120-140 ms), and
++         * skips commands the XL9853 needs after SLPOUT. Costs about 0.3 s. */
+         lcd_init(__this);
+-        if (__lcd->exitsleep) {
+-            __lcd->exitsleep();
+-        }
++        lcd_reset(__lcd);
++        lcd_drv_cmd_list(__lcd->lcd_cmd, __lcd->cmd_cnt);
+         lcd_sleep_in = false;
+ #elif LCD_POWER_DOWN_EN == 0
+         if (__lcd->exitsleep) {
+--- a/SDK/apps/watch/board/br35/sdk_config.h
++++ b/SDK/apps/watch/board/br35/sdk_config.h
+@@ -17,7 +17,7 @@
+ #define TCFG_DEBUG_UART_TX_PIN IO_PORTA_04 // output IO  (badge: PA4 is the exposed debug pin; was IO_PORTB_03)
+ #define TCFG_DEBUG_UART_BAUDRATE 115200 // baud  (badge: 115200; was 2000000)
+ #define TCFG_EXCEPTION_LOG_ENABLE 1 // 打印异常信息
+-#define TCFG_EXCEPTION_RESET_ENABLE 0 // 异常自动复位
++#define TCFG_EXCEPTION_RESET_ENABLE 1 // badge: restart after a crash instead of freezing // 异常自动复位
+ #define TCFG_CONFIG_DEBUG_RECORD_ENABLE 0 // 异常存flash
+ #define TCFG_EXCEPTION_CODE_AT_RAM 1 // 异常代码放RAM
+ #endif // TCFG_DEBUG_UART_ENABLE
