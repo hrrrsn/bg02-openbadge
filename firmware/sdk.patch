@@ -305,15 +305,15 @@ index ca22241..3b82111 100644
      return err;
  }
 diff --git a/SDK/apps/common/third_party_profile/jieli/rcsp/adv/ble_rcsp_adv.c b/SDK/apps/common/third_party_profile/jieli/rcsp/adv/ble_rcsp_adv.c
-index f19256e..a85563f 100644
+index f19256e..75baef0 100644
 --- a/SDK/apps/common/third_party_profile/jieli/rcsp/adv/ble_rcsp_adv.c
 +++ b/SDK/apps/common/third_party_profile/jieli/rcsp/adv/ble_rcsp_adv.c
 @@ -193,6 +193,30 @@ int rcsp_make_set_adv_data(void)
          log_info_hexdump(buf, off);
          return 0;
      }
-+    extern volatile u8 g_tony_superband_mode;
-+    if (g_tony_superband_mode) {
++    extern volatile u8 g_ob_superband_mode;
++    if (g_ob_superband_mode) {
 +        u8 off = 0;
 +        memset(buf, 0, 31);
 +        off += make_eir_packet_val(&buf[off], off, HCI_EIR_DATATYPE_FLAGS, 0x06, 1);
@@ -343,8 +343,8 @@ index f19256e..a85563f 100644
          app_ble_rsp_data_set(rcsp_server_ble_hdl1, buf, 31);
          return 0;
      }
-+    extern volatile u8 g_tony_superband_mode;
-+    if (g_tony_superband_mode) {
++    extern volatile u8 g_ob_superband_mode;
++    if (g_ob_superband_mode) {
 +        const char *nm = "LJ733_V1_BadgeOK";
 +        u8 nlen = strlen(nm);
 +        offset += make_eir_packet_data(&buf[offset], offset, HCI_EIR_DATATYPE_COMPLETE_LOCAL_NAME, (void *)nm, nlen);
@@ -357,7 +357,7 @@ index f19256e..a85563f 100644
       * Appearance (0x03C2) + the HID service UUID (0x1812) disguised the badge as a mouse, which
       * made standard BLE central stacks mishandle it: (a) BlueZ tried a classic BR/EDR
 diff --git a/SDK/apps/common/third_party_profile/jieli/rcsp/ble_rcsp_server.c b/SDK/apps/common/third_party_profile/jieli/rcsp/ble_rcsp_server.c
-index 96cef74..9823454 100644
+index 96cef74..4c34662 100644
 --- a/SDK/apps/common/third_party_profile/jieli/rcsp/ble_rcsp_server.c
 +++ b/SDK/apps/common/third_party_profile/jieli/rcsp/ble_rcsp_server.c
 @@ -85,7 +85,11 @@ static u8 att_ram_buffer[ATT_RAM_BUFSIZE] __attribute__((aligned(4)));
@@ -402,10 +402,10 @@ index 96cef74..9823454 100644
                  extern void ble_hid_report_ccc_set(u16 ccc_value);
                  ble_hid_report_ccc_set(0);
 +#ifdef CONFIG_BADGE_BOARD_BG02
-+                extern void tony_fitpro_ccc_set(u16 ccc_value);
-+                extern void tony_dbg_ccc_set(u16 ccc_value);
-+                tony_fitpro_ccc_set(0);
-+                tony_dbg_ccc_set(0);
++                extern void ob_fitpro_ccc_set(u16 ccc_value);
++                extern void ob_dbg_ccc_set(u16 ccc_value);
++                ob_fitpro_ccc_set(0);
++                ob_dbg_ccc_set(0);
 +#endif
              }
  #endif
@@ -415,8 +415,8 @@ index 96cef74..9823454 100644
  
      ble_init_flag = 1;
 +#ifdef CONFIG_BADGE_BOARD_BG02
-+    extern volatile u8 g_tony_ble_ready;
-+    g_tony_ble_ready = 1;
++    extern volatile u8 g_ob_ble_ready;
++    g_ob_ble_ready = 1;
 +#endif
  }
  
@@ -427,26 +427,26 @@ index 96cef74..9823454 100644
  #endif
 +    /* SuperBand UART service (7E400001): RX handle 0x0040, TX CCCD 0x0043 */
 +    if (att_handle == 0x0040) {
-+        extern void tony_fitpro_rx(const u8 *data, u16 len);
-+        tony_fitpro_rx(buffer, buffer_size);
++        extern void ob_fitpro_rx(const u8 *data, u16 len);
++        ob_fitpro_rx(buffer, buffer_size);
 +        return;
 +    }
 +    if (att_handle == 0x0043 && buffer_size >= 2) {
 +        u16 ccc = buffer[0] | (buffer[1] << 8);
-+        extern void tony_fitpro_ccc_set(u16 ccc);
-+        tony_fitpro_ccc_set(ccc);
++        extern void ob_fitpro_ccc_set(u16 ccc);
++        ob_fitpro_ccc_set(ccc);
 +        return;
 +    }
-+    /* Tony E-Badge BLE Debug Console (7E400005): RX/TX handle 0x0048, CCCD 0x0049 */
++    /* OpenBadge BLE Debug Console (7E400005): RX/TX handle 0x0048, CCCD 0x0049 */
 +    if (att_handle == 0x0048) {
-+        extern void tony_dbg_rx(const u8 *data, u16 len);
-+        tony_dbg_rx(buffer, buffer_size);
++        extern void ob_dbg_rx(const u8 *data, u16 len);
++        ob_dbg_rx(buffer, buffer_size);
 +        return;
 +    }
 +    if (att_handle == 0x0049 && buffer_size >= 2) {
 +        u16 ccc = buffer[0] | (buffer[1] << 8);
-+        extern void tony_dbg_ccc_set(u16 ccc);
-+        tony_dbg_ccc_set(ccc);
++        extern void ob_dbg_ccc_set(u16 ccc);
++        ob_dbg_ccc_set(ccc);
 +        return;
 +    }
      /* Qix OTA service (C2E6FD00): value handle FD02 = 0x001b. Route the writes to the
@@ -469,9 +469,9 @@ index 96cef74..9823454 100644
 +    case 0x0045: { /* SuperBand 7E400004 read (empty) */
 +        return 0;
 +    }
-+    case 0x0048: { /* Tony E-Badge BLE Debug snapshot read */
-+        extern u16 tony_dbg_read(u16 offset, u8 *buf, u16 max_len);
-+        return tony_dbg_read(offset, buffer, buffer_size);
++    case 0x0048: { /* OpenBadge BLE Debug snapshot read */
++        extern u16 ob_dbg_read(u16 offset, u8 *buf, u16 max_len);
++        return ob_dbg_read(offset, buffer, buffer_size);
 +    }
      default:
          break;
@@ -561,7 +561,7 @@ index f6107cf..b5652d5 100644
      switch (OpCode) {
      case JL_OPCODE_SET_ADV:
 diff --git a/SDK/apps/common/third_party_profile/multi_protocol_main.c b/SDK/apps/common/third_party_profile/multi_protocol_main.c
-index 03ab351..75314c8 100644
+index 03ab351..4a4896c 100644
 --- a/SDK/apps/common/third_party_profile/multi_protocol_main.c
 +++ b/SDK/apps/common/third_party_profile/multi_protocol_main.c
 @@ -58,6 +58,9 @@ SDP_RECORD_REGISTER(rcsp_sdp_record_item) = {
@@ -673,7 +673,7 @@ index 03ab351..75314c8 100644
 +    // 0x0046 CLIENT_CHARACTERISTIC_CONFIGURATION (7E400004)
 +    0x0a, 0x00, 0x0a, 0x01, 0x46, 0x00, 0x02, 0x29, 0x00, 0x00,
 +
-+    /* CHARACTERISTIC 7E400005 READ | WRITE | WWR | NOTIFY | DYNAMIC (Tony BLE Debug Console) ; value handle 0x0048 */
++    /* CHARACTERISTIC 7E400005 READ | WRITE | WWR | NOTIFY | DYNAMIC (OpenBadge BLE Debug Console) ; value handle 0x0048 */
 +    0x1b, 0x00, 0x02, 0x00, 0x47, 0x00, 0x03, 0x28, 0x1e, 0x48, 0x00, SUPERBAND_UUID128_LE(0x05),
 +    // 0x0048 VALUE 7E400005 READ | WRITE | WWR | NOTIFY | DYNAMIC
 +    0x16, 0x00, 0x1e, 0x03, 0x48, 0x00, SUPERBAND_UUID128_LE(0x05),
@@ -683,7 +683,7 @@ index 03ab351..75314c8 100644
      // END
      0x00, 0x00,
 diff --git a/SDK/apps/common/ui/lvgl_v8/lock_wallpaper.h b/SDK/apps/common/ui/lvgl_v8/lock_wallpaper.h
-index fdf9cb1..0e31e27 100644
+index fdf9cb1..cef60e6 100644
 --- a/SDK/apps/common/ui/lvgl_v8/lock_wallpaper.h
 +++ b/SDK/apps/common/ui/lvgl_v8/lock_wallpaper.h
 @@ -8,6 +8,18 @@
@@ -691,7 +691,7 @@ index fdf9cb1..0e31e27 100644
  #define LOCK_WP_H 144
  
 +#ifdef CONFIG_BADGE_BOARD_BG02
-+/* Tony E-Badge uses its own full-bleed Gallery + flash media store; reclaim 40.5 KiB of flash */
++/* OpenBadge uses its own full-bleed Gallery + flash media store; reclaim 40.5 KiB of flash */
 +static const uint8_t lock_wallpaper_map[2] = {0x00, 0x00};
 +static const lv_img_dsc_t lock_wallpaper = {
 +    .header.always_zero = 0,
@@ -713,7 +713,7 @@ index fdf9cb1..0e31e27 100644
  
  #endif /* LOCK_WALLPAPER_H */
 diff --git a/SDK/apps/common/ui/lvgl_v8/lv_conf.h b/SDK/apps/common/ui/lvgl_v8/lv_conf.h
-index 28f0935..8b45fd1 100644
+index 28f0935..31607f7 100644
 --- a/SDK/apps/common/ui/lvgl_v8/lv_conf.h
 +++ b/SDK/apps/common/ui/lvgl_v8/lv_conf.h
 @@ -644,14 +644,19 @@ extern unsigned int timer_get_ms(void);
@@ -721,7 +721,7 @@ index 28f0935..8b45fd1 100644
  
  /*JieLi's HW JPEG decoder library*/
 +#if defined(CONFIG_BADGE_BOARD_BG02) && defined(CONFIG_BADGE_MENU)
-+/* Tony renders JPEG strips via TJpgDec. LVGL only receives raw RGB565. */
++/* OpenBadge renders JPEG strips via TJpgDec. LVGL only receives raw RGB565. */
 +#define LV_USE_JLJPEG 0
 +#else
  #define LV_USE_JLJPEG 1
@@ -738,7 +738,7 @@ index 28f0935..8b45fd1 100644
  /*GIF decoder library*/
  #define LV_USE_GIF 0
 diff --git a/SDK/apps/common/ui/lvgl_v8/lvgl_main.c b/SDK/apps/common/ui/lvgl_v8/lvgl_main.c
-index 2b1521c..2a6bd95 100644
+index 2b1521c..2b4904f 100644
 --- a/SDK/apps/common/ui/lvgl_v8/lvgl_main.c
 +++ b/SDK/apps/common/ui/lvgl_v8/lvgl_main.c
 @@ -46,6 +46,7 @@ static u16 lvgl_timeout_id = 0;
@@ -766,18 +766,18 @@ index 2b1521c..2a6bd95 100644
   * so the RCSP server (another task) can see it. */
  volatile u8 g_ble_want_on;
 +#ifdef CONFIG_BADGE_BOARD_BG02
-+extern volatile u8 g_tony_superband_mode;
-+extern volatile u8 g_tony_asleep;
++extern volatile u8 g_ob_superband_mode;
++extern volatile u8 g_ob_asleep;
 +extern volatile u8 g_bg02_key_downs;
 +extern volatile u32 g_bg02_key_down_ms;
 +static u8 g_sleep_key_downs, g_sleep_first_pass;
-+static void tony_notice(lv_obj_t *scr, u32 col, const char *sym, const char *ttl, const char *sub, const char *btn);
-+static void tony_update_notice(lv_obj_t *scr, u8 running);
-+static void tony_show_gallery(void);
++static void ob_notice(lv_obj_t *scr, u32 col, const char *sym, const char *ttl, const char *sub, const char *btn);
++static void ob_update_notice(lv_obj_t *scr, u8 running);
++static void ob_show_gallery(void);
 +extern u8 bg02_key_line_low(void);
-+static void tony_show_gallery(void);
-+static void tony_show_settings(void);
-+static void tony_ble_restore(void);
++static void ob_show_gallery(void);
++static void ob_show_settings(void);
++static void ob_ble_restore(void);
 +#endif
  /* 1 while the Mouse screen is open: BLE advertises its name as "EC-MOUSE" instead of
   * "EC-BADGE". Read by rcsp_make_set_rsp_data() (ble_rcsp_adv.c). */
@@ -803,7 +803,7 @@ index 2b1521c..2a6bd95 100644
 +extern volatile u8 g_badge_btn_ev;
 +static void badge_lock_enter(void);
 +static void badge_lock_wake(void);
-+static void tony_dbg_log(const char *fmt, ...);
++static void ob_dbg_log(const char *fmt, ...);
 +#endif
  static lv_obj_t *g_warn_scr;
  static lv_obj_t *g_warn_lbl;
@@ -821,7 +821,7 @@ index 2b1521c..2a6bd95 100644
 +        g_warn_scr = lv_obj_create(NULL);
 +        lv_obj_clear_flag(g_warn_scr, LV_OBJ_FLAG_SCROLLABLE);
 +    }
-+    tony_notice(g_warn_scr, 0xFACC15, LV_SYMBOL_WARNING, ttl, nl ? nl + 1 : "", NULL);
++    ob_notice(g_warn_scr, 0xFACC15, LV_SYMBOL_WARNING, ttl, nl ? nl + 1 : "", NULL);
 +    if (g_kp_group) { lv_group_remove_all_objs(g_kp_group); g_kp_single = 0; }
 +    lv_scr_load(g_warn_scr);
 +    g_warn_active = 1;
@@ -836,7 +836,7 @@ index 2b1521c..2a6bd95 100644
      printf("battery gate: dismissed\n");
      g_warn_active = 0;
 +#ifdef CONFIG_BADGE_BOARD_BG02
-+    tony_show_gallery();
++    ob_show_gallery();
 +    return;
 +#endif
      lv_scr_load(g_menu_scr);
@@ -1017,9 +1017,9 @@ index 2b1521c..2a6bd95 100644
      g_charge_bkl_on = 0;
 +#ifdef CONFIG_BADGE_BOARD_BG02
 +    g_badge_btn_ev = 0;
-+    if (g_charge_low) { g_charge_low = 0; tony_ble_restore(); }
++    if (g_charge_low) { g_charge_low = 0; ob_ble_restore(); }
 +    lv_disp_trig_activity(NULL);
-+    tony_show_gallery();
++    ob_show_gallery();
 +#else
      lv_scr_load(g_menu_scr);
      kp_set_menu();
@@ -1068,8 +1068,8 @@ index 2b1521c..2a6bd95 100644
 +        photo_clock_released = photo_dimmed = 0;
 +        g_badge_idle_slow = 1;
 +        g_badge_sleep_enter_ms = timer_get_ms();
-+        g_tony_asleep = 1;
-+        tony_dbg_log("%us SLEEP", (unsigned)(timer_get_ms() / 1000));
++        g_ob_asleep = 1;
++        ob_dbg_log("%us SLEEP", (unsigned)(timer_get_ms() / 1000));
 +        g_sleep_key_downs = g_bg02_key_downs;
 +        g_sleep_first_pass = 1;
 +        if (g_ble_want_on) {
@@ -1092,7 +1092,7 @@ index 2b1521c..2a6bd95 100644
 +        extern bool ble_switch_new_adv_interval(u16 adv_interval);
 +        clock_lock("ui_show", clk_get_max_frequency());
 +        g_badge_idle_slow = 0;
-+        g_tony_asleep = 0;
++        g_ob_asleep = 0;
 +        lcd_drv_backlight_ctrl(0);/* ensure backlight stays off during panel power-on */
 +        lcd_sleep_ctrl(0);        /* powers the panel back on (backlight stays off) */
 +        lcd_reinit_wait_finish(); /* blocks until panel re-init finishes */
@@ -1100,7 +1100,7 @@ index 2b1521c..2a6bd95 100644
 +        badge_touch_set_enable(1);
 +        g_badge_locked = 0;
 +        lv_disp_trig_activity(NULL);
-+        tony_show_gallery();      /* decodes & flushes complete 240x240 image to GRAM */
++        ob_show_gallery();      /* decodes & flushes complete 240x240 image to GRAM */
 +        lcd_wait_busy();
 +        os_time_dly(1);           /* wait 10ms settle before revealing */
 +        lcd_drv_backlight_ctrl(g_bright_pct[g_bright_idx]); /* reveal complete image at once */
@@ -1123,10 +1123,10 @@ index 2b1521c..2a6bd95 100644
  }
  
  /* Called by the UI task after LVGL has returned from the input event. */
-+static volatile u8 g_tony_power_off_req;
++static volatile u8 g_ob_power_off_req;
 +static void bg02_request_power_off(void)
 +{
-+    g_tony_power_off_req = 1;
++    g_ob_power_off_req = 1;
 +}
 +
  static void bg02_power_tick(void)
@@ -1137,14 +1137,14 @@ index 2b1521c..2a6bd95 100644
 -    if (!g_power_armed || lv_scr_act() != g_settings_scr || g_charge_active ||
 -        g_on_update_scr || g_badge_update_active || get_charge_online_flag() ||
 -        (u32)(timer_get_ms() - g_power_arm_ms) >= BG02_CONFIRM_MS) {
-+    u8 tony_req = g_tony_power_off_req;
-+    if (tony_req) {
++    u8 ob_req = g_ob_power_off_req;
++    if (ob_req) {
 +        if (g_charge_active || g_on_update_scr || g_badge_update_active || get_charge_online_flag()) {
-+            g_tony_power_off_req = 0;
++            g_ob_power_off_req = 0;
 +            return;
 +        }
 +        if (g_badge_adkey_kv != NO_KEY) { return; }
-+        g_tony_power_off_req = 0;
++        g_ob_power_off_req = 0;
 +    } else {
 +        if (!g_power_armed || lv_scr_act() != g_settings_scr || g_charge_active ||
 +            g_on_update_scr || g_badge_update_active || get_charge_online_flag() ||
@@ -1202,7 +1202,7 @@ index 2b1521c..2a6bd95 100644
 -    lv_obj_set_style_bg_color(g_update_scr, lv_color_hex(0x0000C0), 0);   /* BLUE = v2 (dual-bank A1 OTA marker: v1 was green 0x00A000; blue confirms the 0xC0 OTA applied) */
  #ifdef CONFIG_BADGE_BOARD_BG02
 -    lv_label_set_text(g_update_lbl, UPDATE_WAIT_TEXT);
-+    tony_update_notice(g_update_scr, 0);
++    ob_update_notice(g_update_scr, 0);
  #else
 +    lv_obj_set_style_bg_color(g_update_scr, lv_color_hex(0x0000C0), 0);   /* BLUE = v2 (dual-bank A1 OTA marker: v1 was green 0x00A000; blue confirms the 0xC0 OTA applied) */
      lv_label_set_text(g_update_lbl, "UPDATE MODE v2\nwaiting for connection\nbutton 1 = back");
@@ -1215,9 +1215,9 @@ index 2b1521c..2a6bd95 100644
 +#ifdef CONFIG_BADGE_BOARD_BG02
 +    g_ble_want_on = 0;
 +    ble_off();
-+    /* Restore SuperBand BLE mode and return to Tony E-Badge Settings */
-+    tony_ble_restore();
-+    tony_show_settings();
++    /* Restore SuperBand BLE mode and return to Settings */
++    ob_ble_restore();
++    ob_show_settings();
 +#else
      g_ble_want_on = 0;
      ble_off();
@@ -1251,7 +1251,7 @@ index 2b1521c..2a6bd95 100644
 +#ifndef CONFIG_BADGE_BOARD_BG02
      lv_label_set_text(g_update_lbl, "UPDATE MODE");
 +#else
-+    lv_label_set_text(g_update_lbl, "");    /* BG02 uses tony_update_notice */
++    lv_label_set_text(g_update_lbl, "");    /* BG02 uses ob_update_notice */
 +#endif
      lv_obj_center(g_update_lbl);
      g_update_keytgt = lv_btn_create(g_update_scr);
@@ -1278,7 +1278,7 @@ index 2b1521c..2a6bd95 100644
      lv_obj_add_event_cb(g_lock_scr, lock_gesture_cb, LV_EVENT_GESTURE, NULL);
      {
 +#if !defined(CONFIG_BADGE_BOARD_BG02) || defined(CONFIG_BADGE_BG02_INPUT_DEBUG)
-+        /* BG02 parks this screen with the panel off and wakes into Tony Gallery. */
++        /* BG02 parks this screen with the panel off and wakes into the gallery. */
          /* Fallback label (created first, only visible if the image fails to render). */
          lv_obj_t *li = lv_label_create(g_lock_scr);
          lv_obj_set_style_text_color(li, lv_color_white(), 0);
@@ -1327,8 +1327,8 @@ index 2b1521c..2a6bd95 100644
 +        extern void badge_touch_set_enable(u8 en);
 +        extern void lcd_wait_busy(void);
 +        lcd_drv_backlight_ctrl(0);
-+        tony_ui_build();
-+        tony_dbg_log("START, picture at %ums", (unsigned)timer_get_ms());
++        ob_ui_build();
++        ob_dbg_log("START, picture at %ums", (unsigned)timer_get_ms());
 +        lcd_wait_busy();
 +        os_time_dly(2);
 +        lcd_drv_backlight_ctrl(g_bright_pct[g_bright_idx]);
@@ -1336,7 +1336,7 @@ index 2b1521c..2a6bd95 100644
 +        badge_touch_set_enable(1);
 +#endif
 +        /* Boot with SuperBand BLE advertising active (LJ733_V1_BadgeOK) */
-+        tony_ble_restore();
++        ob_ble_restore();
 +    }
 +#elif defined(CONFIG_BADGE_BOARD_DG01)
      /* DG01 and BG02 boot with the display on. DG01 rationale follows.
@@ -1347,7 +1347,7 @@ index 2b1521c..2a6bd95 100644
                  u8 chg_now = get_charge_online_flag();
                  u8 upd_session = (g_badge_update_active || g_on_update_scr);
 +#ifdef CONFIG_BADGE_BOARD_BG02
-+                upd_session |= g_tony_rx_active;
++                upd_session |= g_ob_rx_active;
 +#endif
 +#ifdef CONFIG_BADGE_BOARD_BG02
 +                if (chg_now && !g_charge_last_online) { photo_resume(); }
@@ -1359,9 +1359,9 @@ index 2b1521c..2a6bd95 100644
                  g_charge_last_online = chg_now;
              }
  #ifdef CONFIG_BADGE_BOARD_BG02
-+            tony_dbg_snap_tick();
-+            tony_batt_test_tick();
-+            if (tony_link_should_drop()) {
++            ob_dbg_snap_tick();
++            ob_batt_test_tick();
++            if (ob_link_should_drop()) {
 +                ble_off();
 +                os_time_dly(5);
 +                ble_on();                       /* visible again */
@@ -1370,7 +1370,7 @@ index 2b1521c..2a6bd95 100644
 +                    ble_switch_new_adv_interval(0x0320);
 +                }
 +            }
-+            if (tony_ble_idle_off()) { ble_off(); tony_ble_refresh(); }
++            if (ob_ble_idle_off()) { ble_off(); ob_ble_refresh(); }
              bg02_power_tick();
  #endif
              while (g_charge_active) {   /* the charge screen owns the display until USB goes away */
@@ -1394,7 +1394,7 @@ index 2b1521c..2a6bd95 100644
 +                u8 line_low = bg02_key_line_low();
 +                if (!line_low) { line_was_high = 1; }
 +                if (pressed_asleep || g_badge_adkey_kv != NO_KEY || g_badge_update_active ||
-+                    g_tony_media_dirty || g_tony_dbg_cmd || (line_low && line_was_high)) {
++                    g_ob_media_dirty || g_ob_dbg_cmd || (line_low && line_was_high)) {
 +                    line_was_high = 0;
                      badge_lock_wake();
 -                    while (g_badge_adkey_kv != NO_KEY) { os_time_dly(2); }  /* wait for release */
@@ -1406,7 +1406,7 @@ index 2b1521c..2a6bd95 100644
 +#ifdef CONFIG_BADGE_BOARD_BG02
 +                    extern volatile u8 g_badge_btn_ev;
 +                    g_badge_btn_ev = 0;
-+                    tony_dbg_log("%us WAKE %ums, %u presses", (unsigned)(timer_get_ms() / 1000),
++                    ob_dbg_log("%us WAKE %ums, %u presses", (unsigned)(timer_get_ms() / 1000),
 +                                 pressed_asleep ? (unsigned)g_wake_ms_took : 0U, pressed_asleep ? (unsigned)g_wake_presses : 0U);
 +#endif
                  }
@@ -1427,9 +1427,9 @@ index 2b1521c..2a6bd95 100644
 +#if defined(CONFIG_BADGE_BOARD_BG02)
 +            /* Respect Settings screen timeout (Always On on Home photo, or 20s/60s/5m). */
 +            u32 idle_ms = lv_disp_get_inactive_time(NULL);
-+            u32 slp_ms = tony_sleep_timeout_ms();
-+            if (slp_ms > 0 && !g_on_update_scr && !g_badge_update_active && !g_tony_rx_active &&
-+                !g_tony_media_dirty && !g_tony_dbg_cmd &&
++            u32 slp_ms = ob_sleep_timeout_ms();
++            if (slp_ms > 0 && !g_on_update_scr && !g_badge_update_active && !g_ob_rx_active &&
++                !g_ob_media_dirty && !g_ob_dbg_cmd &&
 +                idle_ms >= slp_ms) {
 +                badge_lock_enter();
 +                continue;
@@ -1442,8 +1442,8 @@ index 2b1521c..2a6bd95 100644
              {
                  extern volatile u8 g_badge_btn_ev;
                  u8 ev = g_badge_btn_ev;
-+                if (g_tony_dbg_cmd == 9) {
-+                    g_tony_dbg_cmd = 0;
++                if (g_ob_dbg_cmd == 9) {
++                    g_ob_dbg_cmd = 0;
 +                    badge_lock_enter();
 +                    continue;
 +                }
@@ -1469,24 +1469,24 @@ index 2b1521c..2a6bd95 100644
 +                        if (!g_badge_update_active && (ev == 1 || ev == 2 || ev == 3)) {
 +                            update_back_cb(NULL);
 +                        }
-+                    } else if (g_tony_touch_locked && ev != 4) {
++                    } else if (g_ob_touch_locked && ev != 4) {
 +                        /* Locked: buttons only show the notice. Holding Home unlocks. */
-+                        tony_lock_show_hint();
++                        ob_lock_show_hint();
 +                    } else if (ev == 4) {
 +                        /* Home (or both buttons) held 1.5s: toggle the touch lock */
-+                        if (g_tony_touch_locked) {
-+                            tony_touch_unlock();
++                        if (g_ob_touch_locked) {
++                            ob_touch_unlock();
 +                        } else {
-+                            tony_touch_lock();
++                            ob_touch_lock();
 +                        }
 +                    } else if (ev == 1 || ev == 2) {
 +                        /* Either button, short: back to the pictures. Power never puts the badge to
 +                         * sleep, so pressing it again while it wakes or starts does no harm. Sleep
 +                         * is on the Power page; holding Power counts down to power off. */
-+                        if (g_tony_touch_locked) {
-+                            tony_lock_show_hint();
-+                        } else if (g_tpage != TONY_PAGE_GALLERY) {   /* already there: leave the clip playing */
-+                            tony_show_page(TONY_PAGE_GALLERY);
++                        if (g_ob_touch_locked) {
++                            ob_lock_show_hint();
++                        } else if (g_tpage != OB_PAGE_GALLERY) {   /* already there: leave the clip playing */
++                            ob_show_page(OB_PAGE_GALLERY);
                          }
                      }
                  }
@@ -1496,7 +1496,7 @@ index 2b1521c..2a6bd95 100644
                      if (g_badge_update_active) {
 +                        if (lv_scr_act() != g_update_scr) { lv_scr_load(g_update_scr); }
 +#ifdef CONFIG_BADGE_BOARD_BG02
-+                        tony_update_notice(g_update_scr, 1);
++                        ob_update_notice(g_update_scr, 1);
 +#else
                          lv_obj_set_style_bg_color(g_update_scr, lv_color_hex(0x006000), 0);
                          lv_label_set_text(g_update_lbl, "UPDATING...\ndo not power off");
@@ -1504,7 +1504,7 @@ index 2b1521c..2a6bd95 100644
                          lv_group_remove_all_objs(g_kp_group); g_kp_single = 0;   /* lock: ignore Back */
                      } else {
 +#ifdef CONFIG_BADGE_BOARD_BG02
-+                        tony_update_notice(g_update_scr, 0);
++                        ob_update_notice(g_update_scr, 0);
 +#else
                          lv_obj_set_style_bg_color(g_update_scr, lv_color_hex(0x800000), 0);
                          lv_label_set_text(g_update_lbl, UPDATE_WAIT_TEXT);
@@ -1547,8 +1547,8 @@ index 2b1521c..2a6bd95 100644
 +#ifdef CONFIG_BADGE_BOARD_BG02
 +            /* The boot-time ble_on() is refused if the UI wins the race with BLE
 +             * init. Repeat it once the stack is ready, keeping the current mode. */
-+            if (g_tony_ble_ready) {
-+                g_tony_ble_ready = 0;
++            if (g_ob_ble_ready) {
++                g_ob_ble_ready = 0;
 +                if (g_ble_want_on && !bt_rcsp_ble_conn_num()) {
 +                    ble_off();
 +                    os_time_dly(5);
@@ -1557,21 +1557,21 @@ index 2b1521c..2a6bd95 100644
 +                    ble_off();      /* saved as off: make sure the stack starts silent */
 +                }
 +            }
-+            if (g_tony_ble_req) {
-+                u8 req = g_tony_ble_req;
-+                g_tony_ble_req = 0;
++            if (g_ob_ble_req) {
++                u8 req = g_ob_ble_req;
++                g_ob_ble_req = 0;
 +                if (req == 1) {
 +                    ble_off();
 +                    os_time_dly(5);
 +                } else if (req == 2) {
-+                    g_tony_superband_mode = 1;
++                    g_ob_superband_mode = 1;
 +                    ble_off();
 +                    os_time_dly(5);
 +                    ble_on();
 +                }
-+                tony_ble_refresh();
++                ob_ble_refresh();
 +            }
-+            tony_photo_power_tick();
++            ob_photo_power_tick();
 +#endif
              lv_timer_handler();
 +#ifdef CONFIG_BADGE_BOARD_BG02
@@ -1585,15 +1585,15 @@ index 2b1521c..2a6bd95 100644
          }
      }
 diff --git a/SDK/apps/common/ui/lvgl_v8/porting/lv_port_disp.c b/SDK/apps/common/ui/lvgl_v8/porting/lv_port_disp.c
-index 64508b8..ca6da5c 100644
+index 64508b8..fd187d2 100644
 --- a/SDK/apps/common/ui/lvgl_v8/porting/lv_port_disp.c
 +++ b/SDK/apps/common/ui/lvgl_v8/porting/lv_port_disp.c
 @@ -94,9 +94,18 @@ static void disp_rounder(struct _lv_disp_drv_t *disp_drv, lv_area_t *area)
   * refresh path's TE-dependent asynchronous transfer scheduling. */
  static void bg02_disp_flush(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *color)
  {
-+    extern int tony_gallery_owns_panel(void);
-+    if (tony_gallery_owns_panel()) {
++    extern int ob_gallery_owns_panel(void);
++    if (ob_gallery_owns_panel()) {
 +        lv_disp_flush_ready(drv);
 +        return;
 +    }

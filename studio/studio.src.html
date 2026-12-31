@@ -417,7 +417,7 @@ $('connect').onclick=()=>run(async()=>{
   // Some systems keep the link open after the page lets go, which hides the badge from everything else. Ask it to hang up.
   if(info?.api>=3)try{await ob(OB.bye,bytes(0x55),1500);await Promise.race([over,sleep(700)])}catch{}
   d.gatt.disconnect();offline();say('Disconnected.');return}
- const chosen=dev=await choose(['LJ733','BG02','Tony E-Badge','EC-BADGE'])
+ const chosen=dev=await choose(['LJ733','BG02','EC-BADGE'])
  dev.ongattserverdisconnected=()=>{if(dev===chosen&&ready)offline()}
  try{say('Connecting…');const gatt=await dev.gatt.connect()
  let service;try{service=await gatt.getPrimaryService(uuid(1))}catch(e){if(e.name!=='NotFoundError')throw e

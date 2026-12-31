@@ -58,13 +58,13 @@ static void update_open_cb(lv_event_t *e) { update_open++; }
 static void bg02_request_power_off(void) { power_off++; }
 static void badge_lock_enter(void) { g_badge_locked = 1; } static void badge_lock_wake(void);
 #include "openbadge_ui.h"
-static void badge_lock_wake(void) { g_badge_locked = 0; lv_disp_trig_activity(NULL); tony_show_gallery(); }
+static void badge_lock_wake(void) { g_badge_locked = 0; lv_disp_trig_activity(NULL); ob_show_gallery(); }
 
 #define CHECK(x) do { if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); exit(1); } } while (0)
 static int tx, ty, touching;
 static void touch_cb(lv_indev_drv_t *d, lv_indev_data_t *o) { o->point.x = tx; o->point.y = ty; o->state = touching ? LV_INDEV_STATE_PR : LV_INDEV_STATE_REL; }
-static void flush_cb(lv_disp_drv_t *d, const lv_area_t *a, lv_color_t *c) { if (!tony_gallery_owns_panel()) lcd_draw_kistart((u8 *)c, a->x1, a->x2, a->y1, a->y2); lv_disp_flush_ready(d); }
-static void run(int ms) { for (int i = 0; i < ms; i += 10) { now += 10; tony_photo_power_tick(); lv_timer_handler(); } }
+static void flush_cb(lv_disp_drv_t *d, const lv_area_t *a, lv_color_t *c) { if (!ob_gallery_owns_panel()) lcd_draw_kistart((u8 *)c, a->x1, a->x2, a->y1, a->y2); lv_disp_flush_ready(d); }
+static void run(int ms) { for (int i = 0; i < ms; i += 10) { now += 10; ob_photo_power_tick(); lv_timer_handler(); } }
 static void tap(int x, int y) { run(300); tx = x; ty = y; touching = 1; run(80); touching = 0; run(120); }
 static void hold(int x, int y, int ms) { run(300); tx = x; ty = y; touching = 1; run(ms); touching = 0; run(120); }
 static void drag(int x, int y, int x2, int y2) { run(300); touching = 1; for (int i = 0; i <= 10; i++) { tx = x + (x2 - x) * i / 10; ty = y + (y2 - y) * i / 10; run(20); } touching = 0; run(900); }
@@ -80,11 +80,11 @@ static u32 heap(const char *w) { lv_mem_monitor_t m; lv_mem_monitor(&m); printf(
 static void add(const char *path, int kind)
 {
     static u32 at = 0x104000; FILE *f = fopen(path, "rb"); CHECK(f); u32 n = fread(fl + at, 1, 300000, f); fclose(f);
-    media_next = g_tony_dir; tony_media_item_t *it = &media_next.items[media_next.count++];
-    it->off = at; it->len = n; it->kind = kind; it->alloc = (n + 4095) & ~4095u; at += it->alloc; CHECK(!tony_dir_commit());
+    media_next = g_ob_dir; ob_media_item_t *it = &media_next.items[media_next.count++];
+    it->off = at; it->len = n; it->kind = kind; it->alloc = (n + 4095) & ~4095u; at += it->alloc; CHECK(!ob_dir_commit());
 }
-static int cmd(u8 c, const u8 *p, int n) { u8 f[64] = { 0xCD, 0, n + 5, 0x4F, 1, c, 0, n }; if (n) memcpy(f + 8, p, n); nsent = 0; tf_ccc = 1; tony_fitpro_rx(f, n + 8); return last_sent[8]; }
-static u8 *seq(u8 *p) { ob_put(p, g_tony_dir.seq, 4); return p; }
+static int cmd(u8 c, const u8 *p, int n) { u8 f[64] = { 0xCD, 0, n + 5, 0x4F, 1, c, 0, n }; if (n) memcpy(f + 8, p, n); nsent = 0; tf_ccc = 1; ob_fitpro_rx(f, n + 8); return last_sent[8]; }
+static u8 *seq(u8 *p) { ob_put(p, g_ob_dir.seq, 4); return p; }
 
 int main(int argc, char **argv)
 {
@@ -95,120 +95,120 @@ int main(int argc, char **argv)
     lv_indev_drv_init(&id); id.type = LV_INDEV_TYPE_POINTER; id.read_cb = touch_cb; id.gesture_limit = 22; id.long_press_time = 400; lv_indev_drv_register(&id);
     /* argv: good jpg, good jpg, avi, unsupported jpg */
     media_ready = 1; add(argv[1], 2); add(argv[2], 2); add(argv[3], 1); add(argv[4], 2);
-    tony_ui_build(); run(500); CHECK(tony_gallery_owns_panel()); shot("01-home"); u32 h0 = heap("home");
+    ob_ui_build(); run(500); CHECK(ob_gallery_owns_panel()); shot("01-home"); u32 h0 = heap("home");
 
     drag(200, 120, 40, 120); CHECK(g_tgallery_idx == 1);
-    drag(200, 120, 40, 120); CHECK(g_tgallery_idx == 2 && tony_gallery_owns_panel()); run(1000); CHECK(tony_gallery_owns_panel()); shot("02-video");
-    drag(200, 120, 40, 120); CHECK(g_tgallery_idx == 3 && !tony_gallery_owns_panel()); shot("03-bad-file");
-    drag(200, 120, 40, 120); CHECK(g_tgallery_idx == 0 && tony_gallery_owns_panel());
+    drag(200, 120, 40, 120); CHECK(g_tgallery_idx == 2 && ob_gallery_owns_panel()); run(1000); CHECK(ob_gallery_owns_panel()); shot("02-video");
+    drag(200, 120, 40, 120); CHECK(g_tgallery_idx == 3 && !ob_gallery_owns_panel()); shot("03-bad-file");
+    drag(200, 120, 40, 120); CHECK(g_tgallery_idx == 0 && ob_gallery_owns_panel());
 
     /* The panel opens by tap or swipe and closes by swipe or a tap beside the buttons. */
-    tap(120, 120); CHECK(g_tpage == TONY_PAGE_SHADE); shot("04-panel"); tap(120, 45); CHECK(g_tpage == TONY_PAGE_GALLERY && tony_gallery_owns_panel());
-    drag(120, 40, 120, 200); CHECK(g_tpage == TONY_PAGE_SHADE); tap(120, 45); CHECK(g_tpage == TONY_PAGE_GALLERY);
-    drag(120, 40, 120, 200); drag(120, 220, 120, 60); CHECK(g_tpage == TONY_PAGE_GALLERY);
-    g_tony_clock_word = 9 << 12 | 41 << 6; g_tony_clock_ms = now; tap(120, 120); shot("05-panel-clock");
-    tap(169, 122); CHECK(g_bright_idx == 3 && g_tpage == TONY_PAGE_SHADE); tap(169, 122); tap(169, 122); tap(169, 122); CHECK(g_bright_idx == 0 && backlight == 10); tap(169, 122); tap(169, 122); CHECK(g_bright_idx == 2);
+    tap(120, 120); CHECK(g_tpage == OB_PAGE_SHADE); shot("04-panel"); tap(120, 45); CHECK(g_tpage == OB_PAGE_GALLERY && ob_gallery_owns_panel());
+    drag(120, 40, 120, 200); CHECK(g_tpage == OB_PAGE_SHADE); tap(120, 45); CHECK(g_tpage == OB_PAGE_GALLERY);
+    drag(120, 40, 120, 200); drag(120, 220, 120, 60); CHECK(g_tpage == OB_PAGE_GALLERY);
+    g_ob_clock_word = 9 << 12 | 41 << 6; g_ob_clock_ms = now; tap(120, 120); shot("05-panel-clock");
+    tap(169, 122); CHECK(g_bright_idx == 3 && g_tpage == OB_PAGE_SHADE); tap(169, 122); tap(169, 122); tap(169, 122); CHECK(g_bright_idx == 0 && backlight == 10); tap(169, 122); tap(169, 122); CHECK(g_bright_idx == 2);
     run(2500); CHECK(ncfg == OB_SET_N + 2 && cfg[1] == 2 && cfg[6] == 0);
-    tap(88, 207); CHECK(g_tpage == TONY_PAGE_SETTINGS); run(300); shot("06-settings"); heap("settings");
+    tap(88, 207); CHECK(g_tpage == OB_PAGE_SETTINGS); run(300); shot("06-settings"); heap("settings");
     tap(120, 65); CHECK(ob_set[OB_BRIGHT] == 3); for (int i = 0; i < 5; i++) tap(120, 65); CHECK(ob_set[OB_BRIGHT] == 2);
-    drag(120, 200, 120, 40); drag(120, 200, 120, 20); drag(120, 200, 120, 20); shot("07-settings-end"); CHECK(g_tpage == TONY_PAGE_SETTINGS);
-    tony_show_page(TONY_PAGE_ABOUT); run(400); CHECK(g_tpage == TONY_PAGE_ABOUT); shot("08-about"); heap("about");
-    drag(60, 120, 200, 120); CHECK(g_tpage == TONY_PAGE_SETTINGS && g_tscr_set); drag(60, 120, 200, 120); CHECK(g_tpage == TONY_PAGE_SHADE && !g_tscr_set); run(100); CHECK(heap("panel") <= h0 + 600);
-    for (int i = 0; i < 40; i++) { tony_show_page(TONY_PAGE_SETTINGS); run(50); tony_show_page(TONY_PAGE_ABOUT); run(50); tony_show_gallery(); run(50); } CHECK(heap("40 opens") <= h0 + 600);
+    drag(120, 200, 120, 40); drag(120, 200, 120, 20); drag(120, 200, 120, 20); shot("07-settings-end"); CHECK(g_tpage == OB_PAGE_SETTINGS);
+    ob_show_page(OB_PAGE_ABOUT); run(400); CHECK(g_tpage == OB_PAGE_ABOUT); shot("08-about"); heap("about");
+    drag(60, 120, 200, 120); CHECK(g_tpage == OB_PAGE_SETTINGS && g_tscr_set); drag(60, 120, 200, 120); CHECK(g_tpage == OB_PAGE_SHADE && !g_tscr_set); run(100); CHECK(heap("panel") <= h0 + 600);
+    for (int i = 0; i < 40; i++) { ob_show_page(OB_PAGE_SETTINGS); run(50); ob_show_page(OB_PAGE_ABOUT); run(50); ob_show_gallery(); run(50); } CHECK(heap("40 opens") <= h0 + 600);
 
     /* The lock notice leaves the picture visible: compare a row above it. */
-    static u16 row[240]; tony_media_select(0); tony_show_gallery(); run(300); memcpy(row, panel + 60 * 240, 480);
-    tap(120, 120); tap(169, 166); CHECK(g_tony_touch_locked && g_tpage == TONY_PAGE_GALLERY); run(100); shot("10-locked"); CHECK(!memcmp(row, panel + 60 * 240, 480));
-    run(3000); CHECK(tony_gallery_owns_panel()); tap(120, 120); CHECK(g_tpage == TONY_PAGE_GALLERY); hold(120, 120, 1000); CHECK(g_tpage == TONY_PAGE_GALLERY);
-    run(3000); g_badge_home_hold_ms = 900; run(50); shot("11-unlocking"); CHECK(!memcmp(row, panel + 60 * 240, 480)); g_badge_home_hold_ms = 0; tony_touch_unlock(); run(1500); CHECK(tony_gallery_owns_panel() && !g_tony_touch_locked);
-    g_badge_home_hold_ms = 200; run(50); CHECK(tony_gallery_owns_panel()); g_badge_home_hold_ms = 900; run(50); CHECK(!tony_gallery_owns_panel()); shot("12-locking");
-    g_badge_home_hold_ms = 0; run(50); CHECK(tony_gallery_owns_panel());
+    static u16 row[240]; ob_media_select(0); ob_show_gallery(); run(300); memcpy(row, panel + 60 * 240, 480);
+    tap(120, 120); tap(169, 166); CHECK(g_ob_touch_locked && g_tpage == OB_PAGE_GALLERY); run(100); shot("10-locked"); CHECK(!memcmp(row, panel + 60 * 240, 480));
+    run(3000); CHECK(ob_gallery_owns_panel()); tap(120, 120); CHECK(g_tpage == OB_PAGE_GALLERY); hold(120, 120, 1000); CHECK(g_tpage == OB_PAGE_GALLERY);
+    run(3000); g_badge_home_hold_ms = 900; run(50); shot("11-unlocking"); CHECK(!memcmp(row, panel + 60 * 240, 480)); g_badge_home_hold_ms = 0; ob_touch_unlock(); run(1500); CHECK(ob_gallery_owns_panel() && !g_ob_touch_locked);
+    g_badge_home_hold_ms = 200; run(50); CHECK(ob_gallery_owns_panel()); g_badge_home_hold_ms = 900; run(50); CHECK(!ob_gallery_owns_panel()); shot("12-locking");
+    g_badge_home_hold_ms = 0; run(50); CHECK(ob_gallery_owns_panel());
 
     /* Slideshow follows the setting and passes the unsupported file. */
-    p[0] = OB_SLIDE; p[1] = 2; tony_show_gallery(); CHECK(!cmd(OB_SET, p, 2)); int at = g_tgallery_idx; g_tslide_ms = now; run(4500); CHECK(g_tgallery_idx == at); run(700); CHECK(g_tgallery_idx == at + 1);
+    p[0] = OB_SLIDE; p[1] = 2; ob_show_gallery(); CHECK(!cmd(OB_SET, p, 2)); int at = g_tgallery_idx; g_tslide_ms = now; run(4500); CHECK(g_tgallery_idx == at); run(700); CHECK(g_tgallery_idx == at + 1);
     /* Pictures 1, 2 and the bad file stay 5 s each; the 1 s clip plays exactly once. */
     CHECK(at == 0); run(4900); CHECK(g_tgallery_idx == 2); run(600); CHECK(g_tgallery_idx == 2 && g_tavi_cursor > 12); run(600); CHECK(g_tgallery_idx == 3);
-    run(5000); CHECK(g_tgallery_idx == 0 && tony_gallery_owns_panel());
+    run(5000); CHECK(g_tgallery_idx == 0 && ob_gallery_owns_panel());
     /* A clip longer than the slide time is not cut short: slow it down to 5 s, slides at 3 s. */
-    p[0] = OB_SLIDE; p[1] = 1; CHECK(!cmd(OB_SET, p, 2)); run(100); tony_media_select(2); u8 *us = fl + g_tony_dir.items[2].off + 32; u8 keep[4]; memcpy(keep, us, 4); u32 slow = 1000000; memcpy(us, &slow, 4);
+    p[0] = OB_SLIDE; p[1] = 1; CHECK(!cmd(OB_SET, p, 2)); run(100); ob_media_select(2); u8 *us = fl + g_ob_dir.items[2].off + 32; u8 keep[4]; memcpy(keep, us, 4); u32 slow = 1000000; memcpy(us, &slow, 4);
     g_tslide_ms = now; run(4500); CHECK(g_tgallery_idx == 2); run(900); CHECK(g_tgallery_idx == 3); memcpy(us, keep, 4);
-    p[1] = 2; CHECK(!cmd(OB_SET, p, 2)); tony_media_select(0); tony_show_gallery(); at = 0;
+    p[1] = 2; CHECK(!cmd(OB_SET, p, 2)); ob_media_select(0); ob_show_gallery(); at = 0;
     /* It carries on through a lock and after the menu, and waits in the menu. */
-    tony_touch_lock(); at = g_tgallery_idx; run(5600); CHECK(g_tony_touch_locked && g_tgallery_idx != at && tony_gallery_owns_panel()); tony_touch_unlock(); run(1000);
-    tap(120, 120); CHECK(g_tpage == TONY_PAGE_SHADE); at = g_tgallery_idx; run(7000); CHECK(g_tgallery_idx == at); tony_show_gallery(); run(5600); CHECK(g_tgallery_idx != at);
-    p[0] = OB_SLIDE; p[1] = 0; CHECK(!cmd(OB_SET, p, 2)); at = g_tgallery_idx; run(9000); CHECK(g_tgallery_idx == at && cfg[1 + OB_SLIDE] == 0); tony_media_select(0); tony_show_gallery();
-    tap(120, 120); tap(152, 207); CHECK(g_tpage == TONY_PAGE_POWER); shot("16-power"); tap(120, 67); CHECK(g_tony_dbg_cmd == 9); g_tony_dbg_cmd = 0; tap(120, 195); CHECK(g_tpage == TONY_PAGE_SHADE); tony_show_gallery(); run(300);
+    ob_touch_lock(); at = g_tgallery_idx; run(5600); CHECK(g_ob_touch_locked && g_tgallery_idx != at && ob_gallery_owns_panel()); ob_touch_unlock(); run(1000);
+    tap(120, 120); CHECK(g_tpage == OB_PAGE_SHADE); at = g_tgallery_idx; run(7000); CHECK(g_tgallery_idx == at); ob_show_gallery(); run(5600); CHECK(g_tgallery_idx != at);
+    p[0] = OB_SLIDE; p[1] = 0; CHECK(!cmd(OB_SET, p, 2)); at = g_tgallery_idx; run(9000); CHECK(g_tgallery_idx == at && cfg[1 + OB_SLIDE] == 0); ob_media_select(0); ob_show_gallery();
+    tap(120, 120); tap(152, 207); CHECK(g_tpage == OB_PAGE_POWER); shot("16-power"); tap(120, 67); CHECK(g_ob_dbg_cmd == 9); g_ob_dbg_cmd = 0; tap(120, 195); CHECK(g_tpage == OB_PAGE_SHADE); ob_show_gallery(); run(300);
     /* Hold Power: a countdown from any page, cancelled by letting go. */
 #define HOLD(ms) for (int h = 0; h <= (ms); h += 20) { g_badge_power_hold_ms = h ? h : 1; run(20); }
-    power_off = 0; HOLD(300); CHECK(tony_gallery_owns_panel()); g_badge_power_hold_ms = 0; run(100);
-    tony_show_page(TONY_PAGE_SETTINGS); run(300); HOLD(1000); CHECK(g_tpage == TONY_PAGE_GALLERY && !tony_gallery_owns_panel()); shot("30-hold-power"); HOLD(3300); CHECK(!power_off); shot("31-hold-power-1"); g_badge_power_hold_ms = 0; run(100); CHECK(!power_off && tony_gallery_owns_panel());
-    HOLD(5000); CHECK(power_off == 1); shot("32-powering-off"); g_badge_power_hold_ms = 0; run(100); tony_show_gallery();
-    charging = 1; run(100); HOLD(5000); CHECK(power_off == 1); g_badge_power_hold_ms = 0; charging = 0; run(3000); CHECK(tony_gallery_owns_panel());
-    tony_touch_lock(); run(2000); HOLD(5000); CHECK(power_off == 1 && g_tony_touch_locked); g_badge_power_hold_ms = 0; tony_touch_unlock(); run(1500); CHECK(tony_gallery_owns_panel()); power_off = 0;
+    power_off = 0; HOLD(300); CHECK(ob_gallery_owns_panel()); g_badge_power_hold_ms = 0; run(100);
+    ob_show_page(OB_PAGE_SETTINGS); run(300); HOLD(1000); CHECK(g_tpage == OB_PAGE_GALLERY && !ob_gallery_owns_panel()); shot("30-hold-power"); HOLD(3300); CHECK(!power_off); shot("31-hold-power-1"); g_badge_power_hold_ms = 0; run(100); CHECK(!power_off && ob_gallery_owns_panel());
+    HOLD(5000); CHECK(power_off == 1); shot("32-powering-off"); g_badge_power_hold_ms = 0; run(100); ob_show_gallery();
+    charging = 1; run(100); HOLD(5000); CHECK(power_off == 1); g_badge_power_hold_ms = 0; charging = 0; run(3000); CHECK(ob_gallery_owns_panel());
+    ob_touch_lock(); run(2000); HOLD(5000); CHECK(power_off == 1 && g_ob_touch_locked); g_badge_power_hold_ms = 0; ob_touch_unlock(); run(1500); CHECK(ob_gallery_owns_panel()); power_off = 0;
     /* Bluetooth: the button changes it, the choice is saved, and it comes back the same. */
-    tap(120, 120); tap(71, 122); CHECK(!g_ble_want_on && g_tony_ble_req == 1); run(600); shot("09-bluetooth-off"); run(2500); CHECK(cfg[6] == 1);
-    ob_ble_off = 0; g_ble_want_on = 1; ble_ons = ble_offs = 0; CHECK(ob_settings_load() && ob_ble_off); tony_ble_restore(); CHECK(!g_ble_want_on && ble_offs == 1 && !ble_ons);
-    tap(71, 122); CHECK(g_ble_want_on && g_tony_ble_req == 2); conn = 1; run(600); shot("09-bluetooth-linked"); conn = 0; run(2500); CHECK(cfg[6] == 0);
-    CHECK(ob_settings_load() && !ob_ble_off); tony_ble_restore(); CHECK(g_ble_want_on && ble_ons == 1); tony_show_gallery(); run(300);
+    tap(120, 120); tap(71, 122); CHECK(!g_ble_want_on && g_ob_ble_req == 1); run(600); shot("09-bluetooth-off"); run(2500); CHECK(cfg[6] == 1);
+    ob_ble_off = 0; g_ble_want_on = 1; ble_ons = ble_offs = 0; CHECK(ob_settings_load() && ob_ble_off); ob_ble_restore(); CHECK(!g_ble_want_on && ble_offs == 1 && !ble_ons);
+    tap(71, 122); CHECK(g_ble_want_on && g_ob_ble_req == 2); conn = 1; run(600); shot("09-bluetooth-linked"); conn = 0; run(2500); CHECK(cfg[6] == 0);
+    CHECK(ob_settings_load() && !ob_ble_off); ob_ble_restore(); CHECK(g_ble_want_on && ble_ons == 1); ob_show_gallery(); run(300);
     /* The badge hangs up when asked, or after three silent minutes. */
-    CHECK(!tony_link_should_drop()); conn = 1; CHECK(!tony_link_should_drop()); now += 170000; CHECK(!tony_link_should_drop()); cmd(OB_INFO, p, 0); CHECK(last_sent[9] == 4);
-    now += 170000; CHECK(!tony_link_should_drop()); now += 11000; CHECK(tony_link_should_drop()); conn = 0; CHECK(!tony_link_should_drop());
-    conn = 1; CHECK(!tony_link_should_drop()); p[0] = 0; CHECK(cmd(OB_BYE, p, 1) == OB_BAD); p[0] = 0x55; CHECK(!cmd(OB_BYE, p, 1)); CHECK(!tony_link_should_drop()); now += 250; CHECK(tony_link_should_drop()); conn = 0; tony_link_should_drop();
+    CHECK(!ob_link_should_drop()); conn = 1; CHECK(!ob_link_should_drop()); now += 170000; CHECK(!ob_link_should_drop()); cmd(OB_INFO, p, 0); CHECK(last_sent[9] == 4);
+    now += 170000; CHECK(!ob_link_should_drop()); now += 11000; CHECK(ob_link_should_drop()); conn = 0; CHECK(!ob_link_should_drop());
+    conn = 1; CHECK(!ob_link_should_drop()); p[0] = 0; CHECK(cmd(OB_BYE, p, 1) == OB_BAD); p[0] = 0x55; CHECK(!cmd(OB_BYE, p, 1)); CHECK(!ob_link_should_drop()); now += 250; CHECK(ob_link_should_drop()); conn = 0; ob_link_should_drop();
     /* Full-screen messages. */
 /* Find badge is acknowledged and does nothing. */
-    { u8 f[] = { 0xCD, 0, 6, 0x12, 1, 11, 0, 1, 1 }; nsent = 0; tony_fitpro_rx(f, 9); CHECK(last_sent[0] == 0xDC); run(300); CHECK(g_tpage == TONY_PAGE_GALLERY); }
+    { u8 f[] = { 0xCD, 0, 6, 0x12, 1, 11, 0, 1, 1 }; nsent = 0; ob_fitpro_rx(f, 9); CHECK(last_sent[0] == 0xDC); run(300); CHECK(g_tpage == OB_PAGE_GALLERY); }
     /* Slideshow button: off, on again at the same speed. Between changes a still rests the clock but stays bright. */
-    ob_set[OB_SLIDE] = 4; ob_set[OB_SLEEP] = 2; tony_setting_apply(); tony_media_select(0); tony_show_gallery(); tap(120, 120); shot("17-panel-slides"); tap(71, 166); CHECK(!ob_set[OB_SLIDE]); tap(71, 166); CHECK(ob_set[OB_SLIDE] == 4);
-    tap(120, 45); CHECK(g_tpage == TONY_PAGE_GALLERY); run(12000); CHECK(photo_clock_released && !photo_dimmed && g_tgallery_idx == 0);
-    ob_set[OB_SLIDE] = 0; run(500); CHECK(photo_dimmed); ob_set[OB_SLEEP] = 0; tony_setting_apply(); photo_resume();
+    ob_set[OB_SLIDE] = 4; ob_set[OB_SLEEP] = 2; ob_setting_apply(); ob_media_select(0); ob_show_gallery(); tap(120, 120); shot("17-panel-slides"); tap(71, 166); CHECK(!ob_set[OB_SLIDE]); tap(71, 166); CHECK(ob_set[OB_SLIDE] == 4);
+    tap(120, 45); CHECK(g_tpage == OB_PAGE_GALLERY); run(12000); CHECK(photo_clock_released && !photo_dimmed && g_tgallery_idx == 0);
+    ob_set[OB_SLIDE] = 0; run(500); CHECK(photo_dimmed); ob_set[OB_SLEEP] = 0; ob_setting_apply(); photo_resume();
     /* Low battery: told once at 15% and once at 5%, never on the charger. */
-    pct = 16; run(500); CHECK(tony_gallery_owns_panel()); pct = 15; run(300); CHECK(!tony_gallery_owns_panel()); shot("24-low-battery"); CHECK(!memcmp(row, panel + 60 * 240, 480));
-    run(4500); CHECK(tony_gallery_owns_panel()); pct = 12; run(500); CHECK(tony_gallery_owns_panel()); pct = 5; run(300); CHECK(!tony_gallery_owns_panel()); shot("25-battery-empty"); run(4500);
-    charging = 1; run(500); CHECK(tony_gallery_owns_panel()); warns = power_off = 0; tony_pwr_off_cb(NULL); CHECK(warns == 1 && !power_off); charging = 0; pct = 78; tony_touch_lock(); run(100); shot("26-locked-after-battery"); tony_touch_unlock(); run(1500);
+    pct = 16; run(500); CHECK(ob_gallery_owns_panel()); pct = 15; run(300); CHECK(!ob_gallery_owns_panel()); shot("24-low-battery"); CHECK(!memcmp(row, panel + 60 * 240, 480));
+    run(4500); CHECK(ob_gallery_owns_panel()); pct = 12; run(500); CHECK(ob_gallery_owns_panel()); pct = 5; run(300); CHECK(!ob_gallery_owns_panel()); shot("25-battery-empty"); run(4500);
+    charging = 1; run(500); CHECK(ob_gallery_owns_panel()); warns = power_off = 0; ob_pwr_off_cb(NULL); CHECK(warns == 1 && !power_off); charging = 0; pct = 78; ob_touch_lock(); run(100); shot("26-locked-after-battery"); ob_touch_unlock(); run(1500);
     /* The charge pill sits on stills and on clips, follows the level, and goes when unplugged. */
-    { static u16 was[57600]; tony_media_select(0); tony_show_gallery(); run(300); memcpy(was, panel, sizeof was);
-      charging = 1; pct = 57; run(300); CHECK(tony_gallery_owns_panel() && memcmp(was + 202 * 240, panel + 202 * 240, 22 * 480) && !memcmp(was, panel, 202 * 480) && !memcmp(was + 224 * 240, panel + 224 * 240, 16 * 480)); shot("27-charging");
-      pct = 100; full = 1; run(300); shot("28-charged"); tony_media_select(2); tony_show_gallery(); run(700); CHECK(!strcmp(g_tony_pill, LV_SYMBOL_CHARGE " Full")); shot("29-charging-video");
-      tony_media_select(0); tony_show_gallery(); charging = full = 0; pct = 78; run(300); CHECK(!memcmp(was, panel, sizeof was)); }
+    { static u16 was[57600]; ob_media_select(0); ob_show_gallery(); run(300); memcpy(was, panel, sizeof was);
+      charging = 1; pct = 57; run(300); CHECK(ob_gallery_owns_panel() && memcmp(was + 202 * 240, panel + 202 * 240, 22 * 480) && !memcmp(was, panel, 202 * 480) && !memcmp(was + 224 * 240, panel + 224 * 240, 16 * 480)); shot("27-charging");
+      pct = 100; full = 1; run(300); shot("28-charged"); ob_media_select(2); ob_show_gallery(); run(700); CHECK(!strcmp(g_ob_pill, LV_SYMBOL_CHARGE " Full")); shot("29-charging-video");
+      ob_media_select(0); ob_show_gallery(); charging = full = 0; pct = 78; run(300); CHECK(!memcmp(was, panel, sizeof was)); }
     /* Bluetooth auto-off: not while linked, saved once it happens. */
-    g_ble_want_on = 1; ob_ble_off = 0; CHECK(!tony_ble_idle_off()); now += 4000000; CHECK(!tony_ble_idle_off()); ob_set[OB_BLE_IDLE] = 1; CHECK(!tony_ble_idle_off());
-    conn = 1; now += 700000; CHECK(!tony_ble_idle_off()); conn = 0; CHECK(!tony_ble_idle_off()); now += 599000; CHECK(!tony_ble_idle_off()); now += 2000; CHECK(tony_ble_idle_off() && ob_ble_off); ob_ble_off = 0; run(2500); 
+    g_ble_want_on = 1; ob_ble_off = 0; CHECK(!ob_ble_idle_off()); now += 4000000; CHECK(!ob_ble_idle_off()); ob_set[OB_BLE_IDLE] = 1; CHECK(!ob_ble_idle_off());
+    conn = 1; now += 700000; CHECK(!ob_ble_idle_off()); conn = 0; CHECK(!ob_ble_idle_off()); now += 599000; CHECK(!ob_ble_idle_off()); now += 2000; CHECK(ob_ble_idle_off() && ob_ble_off); ob_ble_off = 0; run(2500); 
     /* An L12 record keeps everything except the old volume. */
-    { u8 old[7] = { 3, 4, 5, 1, 2, 1, 1 }; memcpy(cfg, old, 7); ncfg = 7; CHECK(ob_settings_load() && ob_set[0] == 4 && !ob_set[1] && ob_set[2] == 1 && ob_set[3] == 2 && ob_set[4] == 1 && ob_ble_off); u8 def[5] = { 2, 0, 0, 0, 0 }; memcpy((void *)ob_set, def, 5); ob_ble_off = 0; g_ble_want_on = 1; tony_setting_apply(); run(1500); }
-    lv_obj_t *upd = lv_obj_create(NULL); tony_update_notice(upd, 0); lv_scr_load(upd); g_on_update_scr = 1; run(300); shot("18-update-ready");
+    { u8 old[7] = { 3, 4, 5, 1, 2, 1, 1 }; memcpy(cfg, old, 7); ncfg = 7; CHECK(ob_settings_load() && ob_set[0] == 4 && !ob_set[1] && ob_set[2] == 1 && ob_set[3] == 2 && ob_set[4] == 1 && ob_ble_off); u8 def[5] = { 2, 0, 0, 0, 0 }; memcpy((void *)ob_set, def, 5); ob_ble_off = 0; g_ble_want_on = 1; ob_setting_apply(); run(1500); }
+    lv_obj_t *upd = lv_obj_create(NULL); ob_update_notice(upd, 0); lv_scr_load(upd); g_on_update_scr = 1; run(300); shot("18-update-ready");
     g_badge_btn_ev = 0; tap(120, 200); CHECK(g_badge_btn_ev == 2); g_badge_btn_ev = 0;
-    tony_update_notice(upd, 1); run(300); shot("19-updating"); tap(120, 200); CHECK(!g_badge_btn_ev);
-    lv_obj_t *warn = lv_obj_create(NULL); tony_notice(warn, 0xFACC15, LV_SYMBOL_WARNING, "Battery too low", "Charge the badge first,\nthen try again.", NULL); lv_scr_load(warn); run(300); shot("20-battery");
-    g_on_update_scr = 0; tony_show_gallery(); run(100); CHECK(tony_gallery_owns_panel()); lv_obj_del(upd); lv_obj_del(warn);
+    ob_update_notice(upd, 1); run(300); shot("19-updating"); tap(120, 200); CHECK(!g_badge_btn_ev);
+    lv_obj_t *warn = lv_obj_create(NULL); ob_notice(warn, 0xFACC15, LV_SYMBOL_WARNING, "Battery too low", "Charge the badge first,\nthen try again.", NULL); lv_scr_load(warn); run(300); shot("20-battery");
+    g_on_update_scr = 0; ob_show_gallery(); run(100); CHECK(ob_gallery_owns_panel()); lv_obj_del(upd); lv_obj_del(warn);
     /* Battery test: waits for a charge and an unplug, then turns by the hour. */
-#define SECS(k) for (int q = 0; q < (k); q++) { run(1000); tony_batt_test_tick(); }
-    { ob_set[OB_SLIDE] = 1; ob_set[OB_SLEEP] = 1; tony_setting_apply(); SECS(2); CHECK(!ob_bt.state); tony_dbg_rx((u8 *)"batt arm", 8); SECS(30); CHECK(ob_bt.state == BT_ARMED);
-      charging = 1; SECS(30); charging = 0; SECS(3); CHECK(ob_bt_running() && g_tony_dir.items[g_tgallery_idx].kind == 2 && !tony_slideshow_running() && !tony_sleep_timeout_ms());
-      SECS(3500); CHECK(ob_bt.n == 11 && !g_badge_locked && g_tony_dir.items[g_tgallery_idx].kind == 2); SECS(200); CHECK(ob_bt.n == 12 && g_tony_dir.items[g_tgallery_idx].kind == 1);
-      tony_show_page(TONY_PAGE_SHADE); lv_disp_trig_activity(NULL); SECS(10); CHECK(g_tpage == TONY_PAGE_SHADE); SECS(30); CHECK(g_tpage == TONY_PAGE_GALLERY);
-      SECS(3600); CHECK(ob_bt.n == 24 && g_badge_locked); badge_lock_wake(); SECS(10); CHECK(!g_badge_locked); SECS(30); CHECK(g_badge_locked); SECS(3600); CHECK(ob_bt.n == 36 && !g_badge_locked && g_tony_dir.items[g_tgallery_idx].kind == 2);
+#define SECS(k) for (int q = 0; q < (k); q++) { run(1000); ob_batt_test_tick(); }
+    { ob_set[OB_SLIDE] = 1; ob_set[OB_SLEEP] = 1; ob_setting_apply(); SECS(2); CHECK(!ob_bt.state); ob_dbg_rx((u8 *)"batt arm", 8); SECS(30); CHECK(ob_bt.state == BT_ARMED);
+      charging = 1; SECS(30); charging = 0; SECS(3); CHECK(ob_bt_running() && g_ob_dir.items[g_tgallery_idx].kind == 2 && !ob_slideshow_running() && !ob_sleep_timeout_ms());
+      SECS(3500); CHECK(ob_bt.n == 11 && !g_badge_locked && g_ob_dir.items[g_tgallery_idx].kind == 2); SECS(200); CHECK(ob_bt.n == 12 && g_ob_dir.items[g_tgallery_idx].kind == 1);
+      ob_show_page(OB_PAGE_SHADE); lv_disp_trig_activity(NULL); SECS(10); CHECK(g_tpage == OB_PAGE_SHADE); SECS(30); CHECK(g_tpage == OB_PAGE_GALLERY);
+      SECS(3600); CHECK(ob_bt.n == 24 && g_badge_locked); badge_lock_wake(); SECS(10); CHECK(!g_badge_locked); SECS(30); CHECK(g_badge_locked); SECS(3600); CHECK(ob_bt.n == 36 && !g_badge_locked && g_ob_dir.items[g_tgallery_idx].kind == 2);
       for (int i = 0; i < 36; i++) CHECK(ob_bt.rec[i] == ((i / 12) << 13 | 3987)); CHECK(!memcmp(btl, &ob_bt, sizeof ob_bt));
-      tony_dbg_rx((u8 *)"batt 1", 6); run(300); tony_dbg_snap_tick(); { char t[200] = {0}; tony_dbg_read(0, t, sizeof t); puts(t); CHECK(!strncmp(t, "BATT 3 36 32 4F934F93", 21)); }
-      tony_dbg_rx((u8 *)"batt 0", 6); run(300); tony_dbg_snap_tick(); CHECK(tony_dbg_read(0, NULL, 0) < 175); tony_dbg_rx((u8 *)"batt off", 8);
-      charging = 1; SECS(3); charging = 0; SECS(3); CHECK(ob_bt.state == BT_DONE && ob_bt.n == 36 && tony_slideshow_running() && tony_sleep_timeout_ms() == 20000);
-      ob_set[OB_SLIDE] = ob_set[OB_SLEEP] = 0; tony_setting_apply(); tony_media_select(0); tony_show_gallery(); run(300); }
+      ob_dbg_rx((u8 *)"batt 1", 6); run(300); ob_dbg_snap_tick(); { char t[200] = {0}; ob_dbg_read(0, t, sizeof t); puts(t); CHECK(!strncmp(t, "BATT 3 36 32 4F934F93", 21)); }
+      ob_dbg_rx((u8 *)"batt 0", 6); run(300); ob_dbg_snap_tick(); CHECK(ob_dbg_read(0, NULL, 0) < 175); ob_dbg_rx((u8 *)"batt off", 8);
+      charging = 1; SECS(3); charging = 0; SECS(3); CHECK(ob_bt.state == BT_DONE && ob_bt.n == 36 && ob_slideshow_running() && ob_sleep_timeout_ms() == 20000);
+      ob_set[OB_SLIDE] = ob_set[OB_SLEEP] = 0; ob_setting_apply(); ob_media_select(0); ob_show_gallery(); run(300); }
     /* Status text. */
-    tony_dbg_snap_tick(); u16 sn = tony_dbg_read(0, NULL, 0); char st[200] = {0}; CHECK(sn > 80 && sn < 175 && tony_dbg_read(0, st, sizeof st) == sn && !tony_dbg_read(sn, st, 9)); puts(st);
+    ob_dbg_snap_tick(); u16 sn = ob_dbg_read(0, NULL, 0); char st[200] = {0}; CHECK(sn > 80 && sn < 175 && ob_dbg_read(0, st, sizeof st) == sn && !ob_dbg_read(sn, st, 9)); puts(st);
 
     /* Hold to delete, then a Bluetooth edit while the question is open. */
-    hold(120, 120, 1000); CHECK(g_tpage == TONY_PAGE_DELETE); shot("13-delete"); CHECK(!memcmp(row, panel + 60 * 240, 480));
-    tap(161, 186); CHECK(g_tony_dir.count == 4 && g_tpage == TONY_PAGE_GALLERY && tony_gallery_owns_panel());
-    hold(120, 120, 1000); tap(120, 60); CHECK(g_tony_dir.count == 4 && g_tpage == TONY_PAGE_GALLERY);
+    hold(120, 120, 1000); CHECK(g_tpage == OB_PAGE_DELETE); shot("13-delete"); CHECK(!memcmp(row, panel + 60 * 240, 480));
+    tap(161, 186); CHECK(g_ob_dir.count == 4 && g_tpage == OB_PAGE_GALLERY && ob_gallery_owns_panel());
+    hold(120, 120, 1000); tap(120, 60); CHECK(g_ob_dir.count == 4 && g_tpage == OB_PAGE_GALLERY);
     /* Same question over a video and over a file that cannot be shown. */
-    for (int i = 2; i < 4; i++) { tony_media_select(i); tony_show_gallery(); run(400); hold(120, 60, 1000); CHECK(g_tpage == TONY_PAGE_DELETE); shot(i == 2 ? "21-delete-video" : "22-delete-bad"); tap(161, 186); CHECK(g_tpage == TONY_PAGE_GALLERY && g_tony_dir.count == 4); }
-    tony_show_page(TONY_PAGE_SHADE); run(200); tony_show_page(TONY_PAGE_DELETE); run(200); CHECK(lv_scr_act() == g_tscr_gal && g_tpage == TONY_PAGE_DELETE);
-    tony_show_gallery(); tony_media_select(1); tony_draw_current_media(); u32 off = g_tony_dir.items[1].off;
-    seq(p); p[4] = 0; CHECK(!cmd(OB_DELETE, p, 5)); run(100); CHECK(g_tgallery_idx == 0 && g_tony_dir.items[0].off == off);
-    seq(p); p[4] = 2; p[5] = 1; p[6] = 0; CHECK(!cmd(OB_ORDER, p, 7)); run(100); CHECK(g_tgallery_idx == 2 && g_tony_dir.items[2].off == off);
-    hold(120, 120, 1000); CHECK(g_tpage == TONY_PAGE_DELETE); seq(p); p[4] = 2; CHECK(!cmd(OB_DELETE, p, 5)); run(100); CHECK(g_tpage == TONY_PAGE_GALLERY && g_tony_dir.count == 2);
-    hold(120, 120, 1000); CHECK(g_tpage == TONY_PAGE_DELETE); tap(79, 186); CHECK(g_tony_dir.count == 1);
-    seq(p); p[4] = 0; CHECK(!cmd(OB_DELETE, p, 5)); run(200); CHECK(!g_tony_dir.count); shot("14-empty"); hold(120, 120, 1000); CHECK(g_tpage != TONY_PAGE_DELETE); tony_show_gallery();
-    media_readonly = 1; tony_show_gallery(); run(200); shot("15-storage"); hold(120, 120, 1000); CHECK(g_tpage == TONY_PAGE_DELETE); shot("23-erase"); tap(79, 186); CHECK(!media_readonly && g_tpage == TONY_PAGE_GALLERY);
+    for (int i = 2; i < 4; i++) { ob_media_select(i); ob_show_gallery(); run(400); hold(120, 60, 1000); CHECK(g_tpage == OB_PAGE_DELETE); shot(i == 2 ? "21-delete-video" : "22-delete-bad"); tap(161, 186); CHECK(g_tpage == OB_PAGE_GALLERY && g_ob_dir.count == 4); }
+    ob_show_page(OB_PAGE_SHADE); run(200); ob_show_page(OB_PAGE_DELETE); run(200); CHECK(lv_scr_act() == g_tscr_gal && g_tpage == OB_PAGE_DELETE);
+    ob_show_gallery(); ob_media_select(1); ob_draw_current_media(); u32 off = g_ob_dir.items[1].off;
+    seq(p); p[4] = 0; CHECK(!cmd(OB_DELETE, p, 5)); run(100); CHECK(g_tgallery_idx == 0 && g_ob_dir.items[0].off == off);
+    seq(p); p[4] = 2; p[5] = 1; p[6] = 0; CHECK(!cmd(OB_ORDER, p, 7)); run(100); CHECK(g_tgallery_idx == 2 && g_ob_dir.items[2].off == off);
+    hold(120, 120, 1000); CHECK(g_tpage == OB_PAGE_DELETE); seq(p); p[4] = 2; CHECK(!cmd(OB_DELETE, p, 5)); run(100); CHECK(g_tpage == OB_PAGE_GALLERY && g_ob_dir.count == 2);
+    hold(120, 120, 1000); CHECK(g_tpage == OB_PAGE_DELETE); tap(79, 186); CHECK(g_ob_dir.count == 1);
+    seq(p); p[4] = 0; CHECK(!cmd(OB_DELETE, p, 5)); run(200); CHECK(!g_ob_dir.count); shot("14-empty"); hold(120, 120, 1000); CHECK(g_tpage != OB_PAGE_DELETE); ob_show_gallery();
+    media_readonly = 1; ob_show_gallery(); run(200); shot("15-storage"); hold(120, 120, 1000); CHECK(g_tpage == OB_PAGE_DELETE); shot("23-erase"); tap(79, 186); CHECK(!media_readonly && g_tpage == OB_PAGE_GALLERY);
     run(100); p[0] = 0x55; CHECK(!cmd(OB_UPDATE, p, 1)); run(100); CHECK(update_open == 1);
     heap("end"); puts("badge UI: all checks passed");
 }
