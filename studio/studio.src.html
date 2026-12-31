@@ -62,7 +62,7 @@ dl{margin:20px 0;display:grid;gap:8px}dl div{display:flex;justify-content:space-
 <progress id="bar" value="0" max="1"></progress><output id="msg" role="status"></output></section>
 <div>
 <section id="before"><h2>Connect your badge</h2><p>See what is on it, change the order, and delete what you no longer want.</p>
-<ol><li>Check that Bluetooth is on: tap the picture on the badge and look at the Bluetooth button. Before version L13, unplug the charger too.</li><li>Disconnect it from other phones and computers.</li><li>Choose Connect badge and pick the one that starts with LJ733.</li></ol>
+<ol><li>Check that Bluetooth is on: tap the picture on the badge and look at the Bluetooth button. </li><li>Disconnect it from other phones and computers.</li><li>Choose Connect badge and pick the one that starts with LJ733.</li></ol>
 <p class="quiet">Works in Chrome and Edge. Your pictures go straight to the badge and nowhere else.</p></section>
 <section id="gallery" hidden><div class="top"><h2>On your badge</h2><span class="quiet" id="slots"></span></div>
 <div id="store" role="img" aria-label="Badge storage"><i id="used"></i><i id="plus"></i></div>
@@ -397,7 +397,7 @@ function render(){
   li.append(pic,cap,acts);return li}))
  $('opts').replaceChildren(...OPTS.flatMap(([name,all],k)=>{
   if(k===1&&info.api<4)return [] // was the volume of a speaker nothing uses
-  const vals=k===3&&info.api<2?all.slice(1):all // L5 had no off value
+  const vals=k===3&&info.api<2?all.slice(1):all // API 1 had no off value
   const l=document.createElement('label'),s=document.createElement('select');l.textContent=name;s.ariaLabel=name
   vals.forEach((v,i)=>s.add(new Option(v,i,false,i===opts[k])))
   s.onchange=()=>run(async()=>{opts=[...(await ob(OB.set,bytes(k,+s.value))).slice(1)];say(name+' set to '+vals[opts[k]]+'.')});l.append(s);return l}))

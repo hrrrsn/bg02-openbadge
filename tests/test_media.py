@@ -2,7 +2,7 @@
 """Compile the media store and upload receiver against simulated NOR flash."""
 import pathlib, subprocess, tempfile
 root = pathlib.Path(__file__).resolve().parents[1]
-src = (root / 'firmware/bg02/tony_fitpro.h').read_text()
+src = (root / 'firmware/openbadge_core.h').read_text()
 src = src[:src.index('/* --- Direct-to-LCD')].replace('#include "src/extra/libs/sjpg/tjpgd.h"', '') + '\n#endif\n'
 main = r'''
 #include <stdio.h>
@@ -54,7 +54,7 @@ static int ob(u8 c,const void*p,int n){u8 f[64]={0xCD,0,(u8)(n+5),0x4F,1,c,0,(u8
 static void openbadge(void){
  u8 p[40];tony_media_reset();for(int i=0;i<5;i++)CHECK(up(5000+i*4096,50+i,0)==2);
  CHECK(ob(1,p,0)==0&&sent[11]==get_vbat_percent()&&sent[13]==5&&sent[14]==24&&tf_be(sent+21,4)==756*1024);
- CHECK(tf_be(sent+25,4)==tony_media_free_bytes()&&!memcmp(sent+43,"L",1)&&maxpkt==20);
+ CHECK(tf_be(sent+25,4)==tony_media_free_bytes()&&!memcmp(sent+43,"v",1)&&maxpkt==20);
  CHECK(ob(2,p,0)==0&&sent[9]==5);u32 seq=tf_be(sent+10,4);CHECK(seq==g_tony_dir.seq);
  u32 id[5];for(int i=0;i<5;i++){u8*e=sent+14+i*11;tony_media_item_t*it=&g_tony_dir.items[i];CHECK(tf_be(e,4)==it->len&&tf_be(e+4,2)*4096==it->alloc&&e[6]==2);id[i]=tf_be(e+7,4);for(int j=0;j<i;j++)CHECK(id[i]!=id[j]);}
  /* Whole file comes back unchanged, in the packet size asked for. */
@@ -83,7 +83,7 @@ static void openbadge(void){
 int main(void){
  for(u32 i=0;i<sizeof fl;i++)fl[i]=i*7+(i>>9);
  memset(fl+0x1A4000,255,0x36000);memcpy(orig,fl,sizeof fl);
- /* Tony's 6-slot index is picked up and survives until the first commit. */
+ /* The old 6-slot index is picked up and survives until the first commit. */
  u32 old[28]={0x544F4E5A,9,2,0x1A6000,5000,2,8192,0x1B0000,9000,1,12288};old[27]=tony_crc32((u8*)old,108);
  memcpy(fl+0x1A4000,old,112);boot();CHECK(media_ready&&g_tony_dir.count==2&&g_tony_dir.items[1].off==0x1B0000);
  CHECK(tony_media_free_bytes()==(756-20)*1024&&tony_media_max_file()==548*1024);

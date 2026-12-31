@@ -1,25 +1,25 @@
 /*
- * OpenBadge, based on Tony E-Badge — SuperBand FitPro BLE Receiver, Flash Media Store & JPEG/AVI Renderer
+ * OpenBadge core: Bluetooth receiver, media store in flash, JPEG/AVI renderer.
  *
  * Flash map on BG02 (LJ733_MB_V1.5, 2 MiB NOR):
  *   0x000000..0x0F9000  PRCT (app code)       — NEVER touched here
  *   0x0F9000..0x104000  VM                    — NEVER touched here
- *   0x104000..0x18D000  OpenBadge Media 2     (548 KiB, was MODE: factory UI resources)
+ *   0x104000..0x18D000  Media area 2          (548 KiB, was MODE: factory UI resources)
  *   0x18D000..0x1A4000  Stock RESFS header    — NEVER touched here
- *   0x1A4000..0x1A6000  Tony Media Dir A/B    (8 KiB, 2 atomic rollback sectors)
- *   0x1A6000..0x1DA000  Tony Media Storage    (208 KiB, 52 sectors)
+ *   0x1A4000..0x1A6000  Media index A/B       (8 KiB, 2 atomic rollback sectors)
+ *   0x1A6000..0x1DA000  Media area 1          (208 KiB, 52 sectors)
  *   0x1DB000..0x1FB000  OTA Loader Staging    — STRICTLY PRESERVED (120+ KiB)
  *   0x1FD000..0x200000  EXIF / BTIF / key_mac — NEVER touched here
  */
-#ifndef TONY_FITPRO_H
-#define TONY_FITPRO_H
+#ifndef OPENBADGE_CORE_H
+#define OPENBADGE_CORE_H
 
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 #include "src/extra/libs/sjpg/tjpgd.h"
 
-#define OB_VERSION        "L20"
+#define OB_VERSION        "v1.0.21"
 #define TONY_SECTOR       4096UL
 #define TONY_DIR_ADDR_A   0x1A4000UL
 #define TONY_DIR_ADDR_B   0x1A5000UL
@@ -233,7 +233,7 @@ static u32 tony_dir_crc(const tony_media_dir_t *d)
     return tony_crc32((const u8 *)d, (u32)offsetof(tony_media_dir_t, crc));
 }
 
-/* Accept Tony's 6-slot index in RAM. The next commit writes the new format to
+/* Accept the old 6-slot index of Tony E-Badge in RAM. The next commit writes the new format to
  * the other slot, so the old index stays intact until then. */
 static void tony_dir_upgrade(tony_media_dir_t *d)
 {
@@ -1200,4 +1200,4 @@ void tony_dbg_rx(const u8 *data, u16 len)
     }
 }
 
-#endif /* TONY_FITPRO_H */
+#endif /* OPENBADGE_CORE_H */

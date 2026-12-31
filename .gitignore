@@ -29,3 +29,7 @@ e_badge_707_sdk_200/
 jieli-toolchain/
 __pycache__/
 *.pyc
+fw/
+Badge.html
+auth.json
+*.ufw

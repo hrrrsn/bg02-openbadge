@@ -1,6 +1,6 @@
-# SuperBand BLE & FitPro Protocol Notes (BG02)
+# Bluetooth protocol
 
-Verified end-to-end against **SuperBand (iOS & Android)** on `BG02` (`LJ733_MB_V1.5`, `V35922`).
+OpenBadge speaks the FitPro protocol of the SuperBand phone app, plus its own commands.
 
 ## BLE Advertising & GATT Services
 
@@ -61,17 +61,17 @@ Same frame as above. Replies use the same module and command, are split into not
 | `9` disconnect | `0x55` | none; the badge hangs up after 0.2 s and becomes visible again |
 | `8` update mode | `0x55` | none; the badge disconnects and shows the Update screen |
 
-API version 2 (L6 and later): slideshow value `0` is off, `1` to `6` are 3, 5, 10, 30, 60 and 300 seconds. API version 1 had no off value.
+API version 2: slideshow value `0` is off, `1` to `6` are 3, 5, 10, 30, 60 and 300 seconds. API version 1 had no off value.
 
-API version 3 (L12) adds command 9. The badge also hangs up after three minutes without traffic.
+API version 3 adds command 9. The badge also hangs up after three minutes without traffic.
 
-API version 4 (L13): setting 1 is Bluetooth auto-off (`0` never, `1` after 10 minutes, `2` after 30 minutes without a connection). It was the volume before. Uploads also work while charging, and find badge is acknowledged but does nothing.
+API version 4: setting 1 is Bluetooth auto-off (`0` never, `1` after 10 minutes, `2` after 30 minutes without a connection). It was the volume before. Uploads also work while charging, and find badge is acknowledged but does nothing.
 
 ## Status and console (`7E400005`)
 
 A read returns one line of text, refreshed every 250 ms: version, battery, charging, items, free space, page, connections, upload active, asleep (`ZZ`), button voltage and scan count (`AD`), button pin low (`LOW`), display ID (`LCD`), last wake as milliseconds, longest sleep-loop pass and presses (`WAKE`), and uptime in seconds (`UP`). Writes accept `stat`, `log`, `ota`, `reboot`, `clear`, `sleep`, `page N` and the battery test commands below. Except for `log` and `sleep`, a command also wakes a sleeping badge.
 
-### Battery test (L20)
+### Battery test (v1.0.20)
 
 `batt arm` clears the log and arms the test. It starts when the badge is next charged and unplugged: an hour each of a still, a clip and display sleep, repeated until the battery is flat, the badge is plugged in, or 20 hours have passed. Slideshow, screen off and the 20-minute power off are suspended meanwhile. Every 5 minutes the average voltage of the last minute goes to flash. `batt stop` ends it.
 

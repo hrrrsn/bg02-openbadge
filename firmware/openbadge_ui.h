@@ -1,14 +1,13 @@
 /*
- * OpenBadge, based on Tony E-Badge — LVGL v8 Round 240x240 UI, Pull-Down Status Shade
+ * OpenBadge UI: LVGL v8, 240x240 round.
  * Designed for BG02 (LJ733_MB_V1.5, ST7789P3, CST816D, PB7 ADKEY).
  * Preserves DonutCatDev's verified BG02 UPDATE (RCSP AE00) and soft power-off paths.
  */
-#ifndef TONY_UI_H
-#define TONY_UI_H
+#ifndef OPENBADGE_UI_H
+#define OPENBADGE_UI_H
 
-#include "tony_fitpro.h"
-/* Keep page numbering compatible with Tony's BLE console. */
-#define TONY_GAME_IDLE 1
+#include "openbadge_core.h"
+/* Page numbers are part of the console protocol. */
 extern void cpu_reset(void);
 extern u8   get_vbat_percent(void);
 extern u8   bt_rcsp_ble_conn_num(void);
@@ -1307,7 +1306,11 @@ static void tony_ui_build(void)
     g_tlbl_shade_clk = lv_label_create(g_tscr_shade);
     lv_obj_set_style_text_color(g_tlbl_shade_clk, lv_color_hex(0xE0F2FE), 0);
     g_tlbl_shade_bat = lv_label_create(g_tscr_shade);
-    lv_obj_align(g_tlbl_shade_bat, LV_ALIGN_TOP_MID, 0, 64);
+    lv_obj_set_pos(g_tlbl_shade_bat, 60, 64);           /* the ends of the bar below */
+    lv_obj_t *ver = lv_label_create(g_tscr_shade);
+    lv_label_set_text_static(ver, OB_VERSION);
+    lv_obj_set_style_text_color(ver, lv_color_hex(0xCBD5E1), 0);
+    lv_obj_align(ver, LV_ALIGN_TOP_RIGHT, -60, 64);
     g_tbar_shade_bat = tony_mk_bar(g_tscr_shade, 86, 120, 5, 0x4ADE80);
 
     g_tbtn_shade_ble = tony_mk_tile(g_tscr_shade, -49, 104, 92, 38, 0x172554, 0x38BDF8, "", tony_ble_toggle_cb, NULL);
@@ -1339,4 +1342,4 @@ static void tony_ui_build(void)
     tony_show_page(TONY_PAGE_GALLERY);
 }
 
-#endif /* TONY_UI_H */
+#endif /* OPENBADGE_UI_H */

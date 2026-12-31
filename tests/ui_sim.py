@@ -5,7 +5,7 @@ import os, pathlib, re, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 here = pathlib.Path(__file__).resolve().parent
 lv, out = pathlib.Path(sys.argv[1]).resolve(), pathlib.Path(sys.argv[2]).resolve()
-fw = here.parent / 'firmware/bg02'
+fw = here.parent / 'firmware'
 out.mkdir(parents=True, exist_ok=True)
 build = pathlib.Path(tempfile.gettempdir()) / 'openbadge-ui-sim'
 build.mkdir(exist_ok=True)
