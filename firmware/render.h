@@ -193,7 +193,7 @@ static int ob_draw_jpeg_common(const u8 *mem_ptr, u32 flash_addr, u32 len, u8 ca
     typedef struct {
         JDEC jd;
         union {
-            u32 pool[800];
+            u32 pool[1320];    /* 5012 bytes with full Huffman tables, 256 more per extra quantizer */
             u16 blur[OB_BLUR_SZ * OB_BLUR_SZ];
         } scratch;
     } jpeg_workspace_t;

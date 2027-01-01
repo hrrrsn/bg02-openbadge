@@ -34,7 +34,7 @@ objs = [o for o, e in done if not e]
 subprocess.run(['cc', *flags, here / 'ui_sim.c', *objs, '-lm', '-o', build / 'sim'], check=True)
 ff = ['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi']
 subprocess.run(ff + ['-i', 'gradients=s=240x240:c0=orange:c1=purple:d=1', '-frames:v', '1', '-pix_fmt', 'yuvj420p', build / 'a.jpg'], check=True)
-subprocess.run(ff + ['-i', 'mandelbrot=s=240x240', '-frames:v', '1', '-pix_fmt', 'yuvj420p', build / 'b.jpg'], check=True)
+subprocess.run(ff + ['-i', 'mandelbrot=s=240x240', '-frames:v', '1', '-huffman', 'default', '-pix_fmt', 'yuvj420p', build / 'b.jpg'], check=True)
 subprocess.run(ff + ['-i', 'testsrc=s=240x240:r=5:d=1', '-c:v', 'mjpeg', '-pix_fmt', 'yuvj420p', build / 'c.avi'], check=True)
 subprocess.run(ff + ['-i', 'testsrc=s=240x240', '-frames:v', '1', '-pix_fmt', 'yuvj444p', build / 'd.jpg'], check=True)
 r = subprocess.run([build / 'sim', *(build / n for n in ('a.jpg', 'b.jpg', 'c.avi', 'd.jpg'))], env={**os.environ, 'OUT': str(out)})

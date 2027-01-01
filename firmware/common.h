@@ -17,7 +17,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#define OB_VERSION        "v1.0.23"
+#define OB_VERSION        "v1.0.24"
 #define OB_SECTOR       4096UL
 #define OB_DIR_ADDR_A   0x1A4000UL
 #define OB_DIR_ADDR_B   0x1A5000UL
@@ -65,4 +65,8 @@ extern u8 bg02_key_line_low(void);
 extern volatile u32 g_bg02_lcd_id;
 static u16 g_wake_ms_took, g_wake_gap_ms;     /* press to picture; longest pass of the sleep loop */
 static u8  g_wake_presses;                    /* presses made before the picture was back */
+/* CPU speed. Pictures rest at OB_CPU_STILL; clips run at the slowest step that keeps up. */
+#define OB_CPU_STILL 48
+static volatile u16 g_ob_cpu_force;           /* console: fixed speed for pictures; 0 = automatic */
+static u16 g_ob_frame_ms;                     /* time the last clip frame took */
 volatile u8  g_ob_dir_changed    = 0;  /* 1 = gallery edited over Bluetooth */

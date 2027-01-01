@@ -69,7 +69,7 @@ API version 4: setting 1 is Bluetooth auto-off (`0` never, `1` after 10 minutes,
 
 ## Status and console (`7E400005`)
 
-A read returns one line of text, refreshed every 250 ms: version, battery, charging, items, free space, page, picture shown (`PIC`, from 0), connections, upload active, asleep (`ZZ`), button voltage and scan count (`AD`), button pin low (`LOW`), display ID (`LCD`), last wake as milliseconds, longest sleep-loop pass and presses (`WAKE`), and uptime in seconds (`UP`). Writes accept `stat`, `log`, `ota`, `reboot`, `clear`, `sleep`, `page N` and the battery test commands below. Except for `log` and `sleep`, a command also wakes a sleeping badge.
+A read returns one line of text, refreshed every 250 ms: version, battery, charging, items, free space, page, picture shown (`PIC`, from 0), connections, upload active, asleep (`ZZ`), button voltage and scan count (`AD`), button pin low (`LOW`), display ID (`LCD`), last wake as milliseconds, longest sleep-loop pass and presses (`WAKE`), uptime in seconds (`UP`), and CPU speed in MHz with the time the last clip frame took in ms (`CPU`). Writes accept `stat`, `log`, `ota`, `reboot`, `clear`, `sleep`, `page N`, `cpu N` (fixed CPU speed in MHz while pictures show, 48 to 288; `cpu 0` = automatic) and the battery test commands below. Except for `log` and `sleep`, a command also wakes a sleeping badge.
 
 ### Battery test (v1.0.20)
 

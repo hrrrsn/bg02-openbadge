@@ -42,6 +42,30 @@ static void ob_photo_pressed(lv_event_t *e)
     photo_resume();
 }
 
+/* Speeds a clip may run at. After each frame: too slow, go up at once; 30 frames that
+ * would also fit the step below, go down. The step is kept for the next clip. */
+static const u16 ob_clip_mhz[] = { 96, 128, 160, 200, 240, OB_CPU_MAX };
+static u8 g_clip_step = 2;
+
+static void ob_clip_pace(u32 took, u32 period)
+{
+    static u8 n;
+    static u32 worst;
+    g_ob_frame_ms = (u16)took;
+    if (g_ob_cpu_mhz != ob_clip_mhz[g_clip_step]) { return; }     /* drawn at another speed */
+    u32 budget = period * 3 / 4;                                  /* the main loop needs some too */
+    if (budget > period - 12) { budget = period - 12; }
+    if (took > budget) {
+        if (g_clip_step + 1U < sizeof(ob_clip_mhz) / sizeof(ob_clip_mhz[0])) { g_clip_step++; }
+        n = 0; worst = 0;
+        return;
+    }
+    if (took > worst) { worst = took; }
+    if (++n < 30) { return; }
+    if (g_clip_step && worst * ob_clip_mhz[g_clip_step] / ob_clip_mhz[g_clip_step - 1] < budget * 4 / 5) { g_clip_step--; }
+    n = 0; worst = 0;
+}
+
 static void ob_photo_power_tick(void)
 {
     u32 idle = lv_disp_get_inactive_time(NULL);
@@ -54,22 +78,20 @@ static void ob_photo_power_tick(void)
         ob_lock_show_hint();
         return;
     }
-    int is_still_photo = (g_tpage == OB_PAGE_GALLERY && ob_gallery_owns_panel() &&
-                          g_tgallery_idx < g_ob_dir.count &&
-                          g_ob_dir.items[g_tgallery_idx].kind == 2);
-    /* Keep interactive UI screens (Menu, Shade, Settings) at full CPU speed
-     * so every tap feels instant; release max CPU clock only on idle Home still photos. */
-    if (!is_still_photo ||
-        g_tmedia_need_draw || g_ob_rx_active || g_ob_media_dirty ||
+    int showing = (g_tpage == OB_PAGE_GALLERY && ob_gallery_owns_panel() &&
+                   g_tgallery_idx < g_ob_dir.count);
+    int still = showing && g_ob_dir.items[g_tgallery_idx].kind == 2;
+    /* Menus, transfers and updates run at full CPU speed so every tap feels instant.
+     * Slow down only when nobody is touching the badge or connected to it. */
+    if (!showing || (still && g_tmedia_need_draw) || g_ob_rx_active || g_ob_media_dirty ||
         g_ob_dbg_cmd || g_on_update_scr || g_badge_update_active ||
-        idle < 3000) {
+        idle < 3000 || (bt_rcsp_ble_conn_num() && !g_ob_cpu_force)) {
         photo_resume();
         return;
     }
-    if (!photo_clock_released && clock_unlock("ui_show") == 0) {
-        photo_clock_released = 1;
-    }
-    g_badge_idle_slow = 1;
+    ob_cpu(g_ob_cpu_force ? g_ob_cpu_force : still ? OB_CPU_STILL : ob_clip_mhz[g_clip_step]);
+    g_badge_idle_slow = still ? 1 : 2;
+    if (!still) { return; }
     /* In Always On mode, never dim the backlight; CPU still runs low-power. */
     if (g_ob_sleep_idx == 0 || ob_slideshow_running()) { return; }
     /* Never brighten a deliberately dim setting. Only write on changes. */
@@ -121,7 +143,11 @@ static void ob_draw_current_media(void)
             g_tclip_single = g_tavi_cursor == prev;
             if (!g_tclip_single && ob_slideshow_running()) { g_tclip_done = 1; g_tavi_cursor = 12; return; }
         }
-        if (res == 0) { res = ob_draw_flash_avi_frame(faddr, flen); }
+        if (res == 0) {
+            u32 t = timer_get_ms();
+            res = ob_draw_flash_avi_frame(faddr, flen);
+            ob_clip_pace(timer_get_ms() - t, g_tavi_period);
+        }
     }
     if (res == 0) { g_tavi_bad = 0; }
     /* One damaged video frame is skipped; a file that never decodes says so. */

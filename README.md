@@ -30,6 +30,7 @@ Open firmware for the BG02 round e-badge, a cheap 240×240 Bluetooth badge, and 
 
 **Battery**
 - Screen off after 20 seconds, 1 minute or 5 minutes, and Bluetooth off after 10 or 30 minutes without a connection. Both are optional.
+- About 3 hours of slideshow at 50 % brightness with a new picture every 3 seconds, measured on v1.0.23. Newer versions lower the CPU speed while pictures show.
 - A built-in [battery test](docs/PROTOCOL.md#battery-test-v1020) records the voltage over a full discharge.
 
 There are no games, flashlight or sounds. They were removed to keep the firmware small and simple.

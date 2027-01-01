@@ -37,7 +37,9 @@ u16 get_vbat_value(void) { return 3987; } u8 bt_rcsp_ble_conn_num(void) { return
 static u8 full; u8 get_charge_full_flag(void) { return full; }
 static u16 ax, ay, ax2, ay2;
 void lcd_set_draw_area(u16 a, u16 b, u16 c, u16 d) { ax = a; ax2 = b; ay = c; ay2 = d; }
-void lcd_draw_kistart(u8 *b, u16 x, u16 x2, u16 y, u16 y2) { u16 *p = (u16 *)b; for (int j = y; j <= y2; j++) for (int i = x; i <= x2; i++) panel[j * 240 + i] = *p++; }
+#define OB_CPU_MAX 288
+static u16 g_ob_cpu_mhz; static u32 strip_kcycles, load_us;   /* pretend decoding cost, so slow clocks take longer */
+void lcd_draw_kistart(u8 *b, u16 x, u16 x2, u16 y, u16 y2) { load_us += strip_kcycles * 1000 / (g_ob_cpu_mhz ? g_ob_cpu_mhz : 288); now += load_us / 1000; load_us %= 1000; u16 *p = (u16 *)b; for (int j = y; j <= y2; j++) for (int i = x; i <= x2; i++) panel[j * 240 + i] = *p++; }
 void lcd_wait_busy(void) {} void os_time_dly(int t) { now += t * 10; }
 volatile u16 g_bg02_ad_raw,g_bg02_ad_scans; u8 bg02_key_line_low(void){return 0;} volatile u32 g_bg02_lcd_id; volatile u8 g_badge_btn_ev;
 u8 g_rcsp_own_ble_addr[6] = { 0xF9, 1, 0xB9, 0x96, 0xF6, 0x5A };
@@ -45,12 +47,12 @@ int lcd_drv_backlight_ctrl(u8 p) { backlight = p; return 0; }
 void cpu_reset(void) { reset++; }
 static int get_vm_ram_storage_enable(void) { return 1; } static int get_vm_ram_storage_in_irq_enable(void) { return 0; }
 static VM_ERR vm_flush2flash(u8 o) { return 0; }
-static int releases; static int clock_unlock(const char *n) { releases++; return 0; }
+static void ob_cpu(u16 mhz) { g_ob_cpu_mhz = mhz; }
 static const u8 g_bright_pct[6] = { 10, 30, 50, 70, 85, 100 };
-static u8 g_bright_idx = 2, photo_clock_released, photo_dimmed;
+static u8 g_bright_idx = 2, photo_dimmed;
 static volatile u8 g_on_update_scr, g_charge_active, g_warn_active, g_badge_locked, g_badge_update_active, g_badge_idle_slow;
 volatile u8 g_ble_want_on = 1; volatile u16 g_badge_home_hold_ms, g_badge_power_hold_ms;
-static void photo_resume(void) { photo_clock_released = 0; if (photo_dimmed) { photo_dimmed = 0; lcd_drv_backlight_ctrl(g_bright_pct[g_bright_idx]); } }
+static void photo_resume(void) { g_badge_idle_slow = 0; ob_cpu(OB_CPU_MAX); if (photo_dimmed) { photo_dimmed = 0; lcd_drv_backlight_ctrl(g_bright_pct[g_bright_idx]); } }
 static int warns; static void badge_warn_show(const char *t) { warns++; }
 static int badge_ble_battery_gate(void) { return 0; }
 static int ble_offs, ble_ons; static void ble_on(void) { ble_ons++; } static void ble_off(void) { ble_offs++; g_ble_want_on = 0; }
@@ -164,8 +166,18 @@ int main(int argc, char **argv)
     { u8 f[] = { 0xCD, 0, 6, 0x12, 1, 11, 0, 1, 1 }; nsent = 0; ob_fitpro_rx(f, 9); CHECK(last_sent[0] == 0xDC); run(300); CHECK(g_tpage == OB_PAGE_GALLERY); }
     /* Slideshow button: off, on again at the same speed. Between changes a still rests the clock but stays bright. */
     ob_set[OB_SLIDE] = 4; ob_set[OB_SLEEP] = 2; ob_setting_apply(); ob_media_select(0); ob_show_gallery(); tap(120, 120); shot("17-panel-slides"); tap(71, 166); CHECK(!ob_set[OB_SLIDE]); tap(71, 166); CHECK(ob_set[OB_SLIDE] == 4);
-    tap(120, 45); CHECK(g_tpage == OB_PAGE_GALLERY); run(12000); CHECK(photo_clock_released && !photo_dimmed && g_tgallery_idx == 0);
+    tap(120, 45); CHECK(g_tpage == OB_PAGE_GALLERY); run(12000); CHECK(g_ob_cpu_mhz == OB_CPU_STILL && g_badge_idle_slow == 1 && !photo_dimmed && g_tgallery_idx == 0);
     ob_set[OB_SLIDE] = 0; run(500); CHECK(photo_dimmed); ob_set[OB_SLEEP] = 0; ob_setting_apply(); photo_resume();
+    /* A clip settles on the slowest speed that keeps up; a touch or a connection gives full speed. */
+    { int clip = -1; for (int i = 0; i < g_ob_dir.count; i++) if (g_ob_dir.items[i].kind == 1) { clip = i; break; }
+      CHECK(clip >= 0); ob_media_select((u8)clip); ob_show_gallery(); u32 per = ob_avi_period_ms(&g_ob_dir.items[clip]);
+      run(2000); CHECK(g_ob_cpu_mhz == OB_CPU_MAX);
+      strip_kcycles = 10; run(per * 200); CHECK(g_ob_cpu_mhz == 96 && g_badge_idle_slow == 2);
+      strip_kcycles = per * 3 / 4 * 180 / 15; run(per * 60); CHECK(g_ob_cpu_mhz == 200); run(per * 200); CHECK(g_ob_cpu_mhz == 200);
+      strip_kcycles = per * 400 / 15; run(per * 60); CHECK(g_ob_cpu_mhz == OB_CPU_MAX);
+      strip_kcycles = 0; run(per * 400); CHECK(g_ob_cpu_mhz == 96);
+      conn = 1; run(100); CHECK(g_ob_cpu_mhz == OB_CPU_MAX); g_ob_cpu_force = 128; run(100); CHECK(g_ob_cpu_mhz == 128); g_ob_cpu_force = 0; conn = 0; ob_link_should_drop(); run(100); CHECK(g_ob_cpu_mhz == 96);
+      lv_disp_trig_activity(NULL); run(50); CHECK(g_ob_cpu_mhz == OB_CPU_MAX); ob_media_select(0); ob_show_gallery(); run(100); }
     /* Low battery: told once at 15% and once at 5%, never on the charger. */
     pct = 16; run(500); CHECK(ob_gallery_owns_panel()); pct = 15; run(300); CHECK(!ob_gallery_owns_panel()); shot("24-low-battery"); CHECK(!memcmp(row, panel + 60 * 240, 480));
     run(4500); CHECK(ob_gallery_owns_panel()); pct = 12; run(500); CHECK(ob_gallery_owns_panel()); pct = 5; run(300); CHECK(!ob_gallery_owns_panel()); shot("25-battery-empty"); run(4500);

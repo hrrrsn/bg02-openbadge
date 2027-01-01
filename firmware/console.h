@@ -36,7 +36,7 @@ static void ob_dbg_log(const char *fmt, ...)
 
 /* The status text is made by the UI task. The Bluetooth task has a small stack
  * and only copies it. Two buffers, so a read never sees a half-written one. */
-static char ob_snap[2][176];
+static char ob_snap[2][200];
 static volatile u8 ob_snap_cur;
 
 static void ob_dbg_snap_tick(void)
@@ -57,7 +57,7 @@ static void ob_dbg_snap_tick(void)
         return;
     }
     snprintf(ob_snap[next], sizeof(ob_snap[next]),
-        "OPENBADGE " OB_VERSION " BAT=%u%%(%umV) CHG=%u MEDIA=%u/%u FREE=%uK PAGE=%u PIC=%u BLE=%u RX=%u ZZ=%u AD=%u/%u LOW=%u LCD=%06X WAKE=%u/%u/%u UP=%u",
+        "OPENBADGE " OB_VERSION " BAT=%u%%(%umV) CHG=%u MEDIA=%u/%u FREE=%uK PAGE=%u PIC=%u BLE=%u RX=%u ZZ=%u AD=%u/%u LOW=%u LCD=%06X WAKE=%u/%u/%u UP=%u CPU=%u/%u",
         (unsigned)get_vbat_percent(), (unsigned)get_vbat_value(),
         (unsigned)get_charge_online_flag(),
         (unsigned)g_ob_dir.count, (unsigned)OB_MAX_ITEMS,
@@ -66,7 +66,7 @@ static void ob_dbg_snap_tick(void)
         (unsigned)g_ob_rx_active, (unsigned)g_ob_asleep, (unsigned)g_bg02_ad_raw,
         (unsigned)g_bg02_ad_scans, (unsigned)bg02_key_line_low(), (unsigned)g_bg02_lcd_id,
         (unsigned)g_wake_ms_took, (unsigned)g_wake_gap_ms, (unsigned)g_wake_presses,
-        (unsigned)(now / 1000UL));
+        (unsigned)(now / 1000UL), (unsigned)g_ob_cpu_mhz, (unsigned)g_ob_frame_ms);
     ob_snap_cur = next;
 }
 
@@ -125,6 +125,10 @@ void ob_dbg_rx(const u8 *data, u16 len)
         ob_bt_view = 0;
     } else if (!strncmp(cmd, "batt ", 5) && cmd[5] >= '0' && cmd[5] <= '7') {
         ob_bt_view = (u8)(cmd[5] - '0' + 1);
+    } else if (!strncmp(cmd, "cpu ", 4)) {
+        u32 mhz = 0;                            /* pictures only; 0 = automatic, forgotten at restart */
+        for (const char *p = cmd + 4; *p >= '0' && *p <= '9' && mhz < 1000; p++) { mhz = mhz * 10 + (u32)(*p - '0'); }
+        g_ob_cpu_force = !mhz ? 0 : mhz < OB_CPU_STILL ? OB_CPU_STILL : mhz > OB_CPU_MAX ? OB_CPU_MAX : (u16)mhz;
     } else if (!strcmp(cmd, "sleep")) {
         g_ob_dbg_cmd = 9;
     } else if (!strcmp(cmd, "clear")) {
@@ -135,6 +139,6 @@ void ob_dbg_rx(const u8 *data, u16 len)
         if (cmd[6] >= '0' && cmd[6] <= '9') { p = p * 10 + (cmd[6] - '0'); }
         if (p >= 0 && p <= 11) { g_ob_dbg_cmd = (u8)(10 + p); }
     } else {
-        ob_dbg_log("ERR unknown cmd: %s (try: stat|log|ota|clear|page N|reboot)", cmd);
+        ob_dbg_log("ERR unknown cmd: %s (try: stat|log|ota|clear|page N|cpu N|reboot)", cmd);
     }
 }
